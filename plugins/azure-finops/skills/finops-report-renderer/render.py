@@ -28,6 +28,8 @@ _STATUS_LABELS = {
 }
 _LIVE_REPORT_MAX_BYTES = 10_000_000
 _NONCE_ALLOWANCE_BYTES = 4096
+# SRE Agent's openChatDraft accepts prompts of up to 2,000 characters; longer ones are copied instead.
+_CHAT_PROMPT_LIMIT = 2000
 _TAB_ICONS = {
     "briefing": "agents",
     "overview": "home",
@@ -422,25 +424,51 @@ _DASHBOARD_SCRIPT = """
       filter();
     });
   });
-  document.querySelectorAll('.copy-prompt').forEach(button => {
+  function chatDraft() {
+    const bridge = window.sreagent;
+    return bridge && typeof bridge.openChatDraft === 'function'
+      ? request => bridge.openChatDraft(request) : null;
+  }
+  if (!chatDraft()) {
+    document.querySelectorAll('.agent-offline').forEach(note => { note.hidden = false; });
+    document.querySelectorAll('.decision-step .agent-action-label').forEach(label => { label.textContent = 'Copy request'; });
+  }
+  document.querySelectorAll('.agent-action').forEach(button => {
     button.addEventListener('click', () => {
+      const step = button.closest('.decision-step, .decision-actions');
+      const status = step.querySelector('.agent-status');
       const holder = button.closest('.decision-card, .rollup-card, .briefing-block');
       const fallback = holder.querySelector('.prompt-fallback');
       const text = fallback.querySelector('textarea');
-      text.value = button.dataset.prompt;
-      const label = button.querySelector('span');
-      const original = label.textContent;
-      const done = copied => {
-        fallback.hidden = copied;
-        if (!copied) { text.focus(); text.select(); return; }
-        label.textContent = 'Copied: paste in agent chat';
-        setTimeout(() => { label.textContent = original; }, 2400);
+      const say = message => { status.textContent = message; };
+      const copy = prefix => {
+        text.value = button.dataset.prompt;
+        const done = copied => {
+          fallback.hidden = copied;
+          say(prefix + (copied ? 'Request copied. Paste it into the SRE Agent chat and select Send.'
+                               : 'Copy the request below into the SRE Agent chat.'));
+          if (!copied) { text.focus(); text.select(); }
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(button.dataset.prompt).then(() => done(true), () => done(false));
+        } else {
+          done(false);
+        }
       };
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(button.dataset.prompt).then(() => done(true), () => done(false));
-      } else {
-        done(false);
-      }
+      const open = button.dataset.chat === '0' ? null : chatDraft();
+      if (!open) { copy(''); return; }
+      button.disabled = true;
+      say('Opening agent chat…');
+      new Promise(resolve => resolve(open({
+        prompt: button.dataset.prompt,
+        title: button.dataset.title,
+        context: { title: button.dataset.title, text: button.dataset.context }
+      }))).then(() => {
+        fallback.hidden = true;
+        say('Request ready in agent chat. Review it and select Send.');
+      }, error => {
+        copy('Agent chat could not open' + (error && error.message ? ' (' + error.message + ')' : '') + '. ');
+      }).then(() => { button.disabled = false; });
     });
   });
   function select(index, focus) {
@@ -1537,6 +1565,53 @@ def _cost_history_controls(model):
     )
 
 
+def _agent_button(action, finding, label=None, primary=False):
+    """A button that opens the SRE Agent chat with the request filled in (copy fallback)."""
+    title = " ".join(f'{action["label"]}: {finding["title"]}'.split())
+    title = title if len(title) <= 200 else title[:199] + "…"
+    context = "\n".join([f'Finding {finding["id"]}: {finding["title"]}', f'Owner: {finding["owner"]}',
+                         f'Why: {finding["why"]}', "Evidence:"] + [f"- {item}" for item in finding["evidence"]])
+    context = context if len(context) <= 16000 else context[:15999] + "…"
+    copy_only = len(action["prompt"]) > _CHAT_PROMPT_LIMIT
+    text = label or action["label"]
+    return (
+        f'<button type="button" class="agent-action{" primary" if primary else ""}"'
+        f' data-prompt="{_escape(action["prompt"])}" data-title="{_escape(title)}"'
+        f' data-context="{_escape(context)}"' + (' data-chat="0"' if copy_only else "") + '>'
+        + _icon("agents") + '<span class="agent-action-label">'
+        + ("Copy request" if copy_only and label else _escape(text)) + '</span>'
+        + ("" if label else f'<small>{_escape(action["approval"])}</small>') + '</button>'
+    )
+
+
+def _fallback():
+    return ('<div class="prompt-fallback" hidden><label>Copy this request into the SRE Agent chat'
+            '<textarea readonly rows="4"></textarea></label></div>')
+
+
+def _steps(finding):
+    steps = []
+    for number, action in enumerate(finding["actions"], start=1):
+        read_only = action["approval"] == "Read-only"
+        managed = action.get("managed")
+        managed_html = (
+            f'<div class="step-managed step-managed-{_escape(managed["kind"])}">'
+            f'<span>How this resource is managed</span><strong>{_escape(managed["label"])}</strong>'
+            f'<small>{_escape(managed["detail"])}</small></div>' if managed else "")
+        steps.append(
+            f'<li class="decision-step"><span class="step-number" aria-hidden="true">{number}</span>'
+            '<div class="step-body"><div class="step-head">'
+            f'<h4>{_escape(action["label"])}</h4>'
+            f'<span class="step-badge {"step-read" if read_only else "step-approval"}">'
+            f'{_escape(action["approval"])}</span></div>'
+            f'<p>{_escape(action.get("detail") or "")}</p>{managed_html}'
+            '<div class="step-foot">' + _agent_button(action, finding, "Open in agent chat", number == 1)
+            + '<span class="agent-status" role="status" aria-live="polite"></span></div></div></li>'
+        )
+    return ('<div class="decision-steps"><p class="steps-title">Recommended next steps</p>'
+            f'<ol>{"".join(steps)}</ol></div>')
+
+
 def _briefing_panel(briefing):
     findings = _list(briefing.get("findings"), "findings")
     chips = ['<button type="button" data-job-filter="" aria-pressed="true">All '
@@ -1549,11 +1624,6 @@ def _briefing_panel(briefing):
                      f'{_escape(label)} <span>{count}</span></button>')
     cards = []
     for finding in findings:
-        actions = "".join(
-            f'<button type="button" class="copy-prompt" data-prompt="{_escape(action["prompt"])}">'
-            f'<span>{_escape(action["label"])}</span><small>{_escape(action["approval"])}</small></button>'
-            for action in finding["actions"]
-        )
         evidence = "".join(f"<li>{_escape(item)}</li>" for item in finding["evidence"])
         confidence = _escape(finding["confidence"])
         cards.append(
@@ -1569,9 +1639,7 @@ def _briefing_panel(briefing):
             f'<h3>{_escape(finding["title"])}</h3><p class="decision-why">{_escape(finding["why"])}</p>'
             + (f'<details class="decision-evidence"><summary>Evidence ({len(finding["evidence"])})</summary>'
                f'<ul>{evidence}</ul></details>' if evidence else "")
-            + f'<div class="decision-actions">{actions}</div>'
-            '<div class="prompt-fallback" hidden><label>Copy this prompt into the SRE Agent chat'
-            '<textarea readonly rows="4"></textarea></label></div></div></article>'
+            + _steps(finding) + _fallback() + '</div></article>'
         )
     hidden = briefing.get("hiddenFindings") or 0
     queue = ('<ol class="decision-list">' + "".join(f"<li>{card}</li>" for card in cards) + "</ol>"
@@ -1583,11 +1651,8 @@ def _briefing_panel(briefing):
         f'<article class="rollup-card"><h4>{_escape(item["title"])}</h4>'
         f'<p class="rollup-value">{_escape(item["impactText"])} <span>{_escape(item["impactLabel"])}</span></p>'
         f'<p>{_escape(item["why"])}</p><div class="decision-actions">'
-        + "".join(f'<button type="button" class="copy-prompt" data-prompt="{_escape(a["prompt"])}">'
-                  f'<span>{_escape(a["label"])}</span><small>{_escape(a["approval"])}</small></button>'
-                  for a in item["actions"])
-        + '</div><div class="prompt-fallback" hidden><label>Copy this prompt into the SRE Agent chat'
-        '<textarea readonly rows="4"></textarea></label></div></article>'
+        + "".join(_agent_button(a, item) for a in item["actions"])
+        + '<span class="agent-status" role="status" aria-live="polite"></span></div>' + _fallback() + '</article>'
         for item in _list(briefing.get("rollups"), "rollups") if item["job"] == "waste"
     )
     checks = "".join(
@@ -1606,11 +1671,9 @@ def _briefing_panel(briefing):
             + "</ul>" + (_sections({"sections": [{"title": "Recent runs", "columns": ["Run", "Started", "Cost"],
                                                    "rows": runs}]}, heading_level=4, id_prefix="agent-runs")
                          if runs else "")
-            + '<div class="decision-actions">' + "".join(
-                f'<button type="button" class="copy-prompt" data-prompt="{_escape(a["prompt"])}">'
-                f'<span>{_escape(a["label"])}</span><small>{_escape(a["approval"])}</small></button>'
-                for a in agent["actions"]) + '</div><div class="prompt-fallback" hidden><label>Copy this prompt '
-            'into the SRE Agent chat<textarea readonly rows="4"></textarea></label></div></section>'
+            + '<div class="decision-actions">' + "".join(_agent_button(a, agent) for a in agent["actions"])
+            + '<span class="agent-status" role="status" aria-live="polite"></span></div>' + _fallback()
+            + '</section>'
         )
     owner_rows = _list(briefing.get("ownerQueue"), "ownerQueue")
     owners = (_sections({"sections": [{
@@ -1623,8 +1686,11 @@ def _briefing_panel(briefing):
         f'<p>{_escape(briefing.get("headline"))}</p></div></section>'
         '<section class="briefing-block"><div class="briefing-heading"><h3>Decisions</h3>'
         '<div class="job-filters" role="group" aria-label="Filter decisions">' + "".join(chips) + '</div></div>'
-        '<p class="briefing-note">Action buttons copy a ready prompt. Paste it into the SRE Agent chat: '
-        'the agent prepares the change and waits for your approval. Nothing changes from this report.</p>'
+        '<p class="briefing-note">Each step opens the SRE Agent chat with the request filled in. You read it '
+        'and select Send. Read-only steps change nothing. Steps that need your approval only prepare the '
+        'change; nothing changes in Azure until you approve it in the chat.</p>'
+        '<p class="agent-offline" hidden>' + _icon("info") + '<span>This copy of the report is not connected '
+        'to SRE Agent, so the buttons copy the request instead. Paste it into the SRE Agent chat.</span></p>'
         + queue + '</section>'
         + (f'<section class="briefing-block"><h3>Weekly waste review</h3><div class="rollups">{rollups}</div>'
            f'{owners}</section>' if rollups else "")

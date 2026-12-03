@@ -28,7 +28,6 @@ FILTER_TIMING_SAMPLES = 3
 FILTER_SPEEDUP_TARGET = Decimal("5")
 PROMPT_REDUCTION_TARGET = Decimal("0.35")
 FORBIDDEN_VIEW_TIME_SCRIPT_MARKERS = (
-    "window.sreagent",
     "fetch(",
     "xmlhttprequest",
     "websocket",
@@ -37,7 +36,12 @@ FORBIDDEN_VIEW_TIME_SCRIPT_MARKERS = (
     "mcp",
     "toolcall",
     "tool_call",
+    "calltool",
+    "askllm",
 )
+# The only host bridge use allowed is opening a chat draft that the user must send.
+ALLOWED_BRIDGE_USES = ["const bridge = window.sreagent;"]
+ALLOWED_BRIDGE_MEMBERS = {"openchatdraft"}
 
 
 def _load_runtime():
@@ -250,6 +254,12 @@ def _render_gate(render_report):
         "no_inline_event_handlers": not audit.event_handlers,
         "no_view_time_tools": not any(
             marker in report_text for marker in FORBIDDEN_VIEW_TIME_SCRIPT_MARKERS
+        ),
+        "bridge_only_opens_chat_draft": (
+            [use.strip() for use in re.findall(r"[^\n;]*window\.sreagent[^\n;]*;", report_text)]
+            in ([], ALLOWED_BRIDGE_USES)
+            and set(re.findall(r"\bbridge\.(\w+)", report_text)) <= ALLOWED_BRIDGE_MEMBERS
+            and "sreagent[" not in report_text
         ),
         **escape_checks,
     }

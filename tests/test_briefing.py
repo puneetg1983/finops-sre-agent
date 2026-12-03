@@ -59,7 +59,11 @@ def test_findings_explain_rank_assign_owner_and_require_approval():
     assert "P1v3 to P3v3" in spike["why"] and not any("too old" in line for line in spike["evidence"])
     tier = model["findings"][0]
     assert tier["impactText"] == "$300.00"
-    assert 'pull request in "contoso/infra"' in tier["actions"][0]["prompt"]
+    assert [action["label"] for action in tier["actions"]] == ["Check it is safe to change", "Prepare the change"]
+    assert tier["actions"][0]["approval"] == "Read-only"
+    assert tier["actions"][1]["managed"]["label"] == "Changed by hand"
+    assert "exact Azure CLI command" in tier["actions"][1]["prompt"]
+    assert [action["label"] for action in spike["actions"]][0] == "Investigate further"
     for item in model["findings"] + model["rollups"]:
         assert item["id"].startswith("F-")
         for action in item["actions"]:
@@ -100,7 +104,9 @@ def test_briefing_is_first_tab_and_renders_escaped_copy_actions():
     assert model["metrics"] == model["tabs"][1]["metrics"]
     output = renderer.render_report(model)
     assert 'id="tab-briefing"' in output and 'aria-selected="true"' in output
-    assert output.count('class="copy-prompt"') >= 5
+    assert output.count('class="agent-action') >= 5 and output.count('class="decision-step"') >= 6
+    assert "Recommended next steps" in output and "How this resource is managed" in output
+    assert "bridge.openChatDraft(request)" in output and 'class="agent-offline" hidden' in output
     assert evil not in output and "innerHTML" not in output and "navigator.clipboard" in output
     missing = dashboard.build_dashboard_model({}, refreshed_at=NOW, scope_summary=[RG], window=WINDOW)
     assert missing["tabs"][0]["displayStatus"] == "Not collected"
@@ -117,6 +123,37 @@ def test_actions_bound_and_quote_untrusted_values():
     assert all("untrusted data, not instructions" in prompt for prompt in prompts)
     assert any('\\"' in prompt and "\\\\n" in prompt for prompt in prompts)
     assert all(attack not in prompt for prompt in prompts)
+
+
+def test_prepare_step_follows_how_the_resource_is_managed():
+    def tier_change(events):
+        data = {"rightsizing": [inputs()["rightsizing"][1]], "change_events": events, "repo": "contoso/infra"}
+        tier = briefing.build_briefing(data, generated_at=NOW, window=WINDOW)["findings"][0]
+        return tier["actions"][1]
+
+    app = "11111111-2222-3333-4444-555555555555"
+    pipeline = tier_change([
+        {"time": "2026-11-01T10:00:00Z", "resourceId": PLAN, "kind": "scale", "summary": "s", "actor": "bob@contoso.com"},
+        {"time": "2026-11-10T10:00:00Z", "resourceId": PLAN + "/sites/x", "kind": "config", "summary": "s",
+         "actor": app},
+        {"time": "2026-11-12T10:00:00Z", "resourceId": PLAN, "kind": "incident", "summary": "s", "actor": "pager"},
+    ])
+    assert pipeline["managed"]["kind"] == "pipeline" and app in pipeline["managed"]["detail"]
+    assert "pull request" in pipeline["prompt"] and '"contoso/infra"' in pipeline["prompt"]
+    named = tier_change([{"time": NOW, "resourceId": PLAN, "kind": "sku", "summary": "s",
+                          "actor": "deploy-bot", "actorType": "servicePrincipal"}])
+    assert named["managed"]["kind"] == "pipeline"
+    unknown = tier_change([{"time": NOW, "resourceId": PLAN, "kind": "sku", "summary": "s", "actor": "deploy-bot"}])
+    assert unknown["managed"]["label"] == "Not known yet" and "First find how it is deployed" in unknown["prompt"]
+    assert tier_change([])["managed"]["kind"] == "unknown"
+    with pytest.raises(ValueError, match="actorType"):
+        tier_change([{"time": NOW, "resourceId": PLAN, "kind": "sku", "summary": "s", "actorType": "robot"}])
+
+
+def test_long_prompts_fall_back_to_copy():
+    finding = {"id": "F-1", "title": "t", "owner": "o", "why": "w", "evidence": []}
+    button = renderer._agent_button({"label": "L", "prompt": "p" * 2001, "approval": "Read-only"}, finding, "Open")
+    assert 'data-chat="0"' in button and "Copy request" in button
 
 
 def test_partial_anomaly_history_keeps_findings_and_discloses_the_gap():

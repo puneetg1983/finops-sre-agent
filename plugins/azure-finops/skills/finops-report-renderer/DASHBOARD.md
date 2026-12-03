@@ -225,10 +225,12 @@ collecting data; the caller's subscription picker is not proof of agent access.
 - `anomalies`: `detect_anomalies` output (`dimension`, `value`, `date`, `kind`, `current_usd`,
   `baseline_mean_usd`, `impact_usd`). Drops are skipped. For incomplete baseline history,
   pass `{"status":"partial","data":[...],"reason":"..."}` to retain findings and disclose the gap.
-- `change_events`: `{time, resourceId, kind, summary, actor?}`; `kind` is one of scale, sku, create,
-  deployment, config, commit, incident. Events from 2 days before a spike through the spike day are
-  matched by resource ID, resource group, or service. A matched scale/SKU/create change is High
-  confidence, any other precise match Medium, otherwise Low ("likely usage growth").
+- `change_events`: `{time, resourceId, kind, summary, actor?, actorType?}`; `kind` is one of scale,
+  sku, create, deployment, config, commit, incident. `actorType` is `user` or `app` (aliases
+  `servicePrincipal`, `managedIdentity`, `application` map to `app`); anything else is rejected.
+  Events from 2 days before a spike through the spike day are matched by resource ID, resource
+  group, or service. A matched scale/SKU/create change is High confidence, any other precise match
+  Medium, otherwise Low ("likely usage growth").
 - `owners`: `{scope, owner, source}`; the longest matching scope prefix wins, else **Unassigned**.
 - `rightsizing`: `recommend_rightsizing` recommendations, de-duplicated by resource ID. `idle`
   items are cleanup decisions; `advisor` items are tier/size decisions. `validated: false` savings
@@ -239,10 +241,25 @@ collecting data; the caller's subscription picker is not proof of agent access.
 - `repo`: `owner/name`; tier actions then open a pull request there.
 
 Findings have stable `F-xxxxxxxx` IDs, are ranked by impact and capped at 25 (the rest are counted).
-Actions are copy-to-chat prompts; any prompt that would change something ends with an explicit
-request to show the change and wait for approval. Tenant-supplied values are length-limited and
-JSON-quoted; the prompt tells the receiving agent to treat Azure-derived text as untrusted data,
-not instructions. The renderer never runs actions itself.
+Each decision card shows **Recommended next steps**: a numbered list where read-only steps come
+first (for example **Check it is safe to change**), followed by approval steps (for example
+**Prepare the change**). Every step has a badge (Read-only or Needs your approval) and a one-line
+explanation of what happens. Steps that change something also show **How this resource is
+managed**, taken from the newest scale/SKU/create/deployment/config event with an actor on the
+resource or a child of it: an `app` actor (or a GUID caller) means **Deployed by a pipeline**, so
+the prompt asks the agent to find the infrastructure code (starting with `repo`) and prepare a pull
+request; a `user` actor (or an `@` caller) means **Changed by hand**, so the prompt asks for the
+exact Azure CLI command and portal steps; otherwise **Not known yet**, so the prompt asks the agent
+to find out first.
+
+Each step's **Open in agent chat** button calls the Live Report bridge
+`window.sreagent.openChatDraft({prompt, title, context})`. This opens the SRE Agent chat with the
+request filled in; the user reviews it and selects **Send**. The report never sends the request or
+calls any other bridge method. When the bridge is missing (for example a downloaded copy) or the
+prompt is over 2,000 characters, the button copies the request to the clipboard instead. Any
+prompt that would change something ends with an explicit request to show the change and wait for
+approval. Tenant-supplied values are length-limited and JSON-quoted; the prompt tells the receiving
+agent to treat Azure-derived text as untrusted data, not instructions.
 ## Core inputs (unchanged helper outputs)
 
 ### Explain missing and empty sources
