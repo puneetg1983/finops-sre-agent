@@ -726,8 +726,8 @@ def test_savings_breakdowns_preserve_unknowns_evidence_and_validation():
     assert tab(model, "rightsizing")["chart"] is None
     output = renderer._resource_browser(tab(model, "rightsizing")["sections"][0])
     assert 'data-d0="Virtual machines"' in output
-    assert '<strong>$25.00</strong>' in output
-    assert '1 unquantified' in output
+    assert '<strong>$25.00</strong>' not in output
+    assert '2 unquantified' in output
     assert 'data-amount=""' in output
     assert 'contradicted' in output
     assert '&lt;script&gt;' in output

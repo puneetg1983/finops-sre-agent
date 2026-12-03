@@ -249,8 +249,9 @@ def recommend_rightsizing(
         f.kind = kind
         f.current_sku = res.get("sku")
         f.current_monthly_usd = monthly
-        f.validated = True
+        f.validated = None
         f.evidence.append(evidence)
+        f.evidence.append("CPU alone does not validate the action or its savings; check other utilization and pricing.")
         f.add_source("azure-monitor")
         if kind == "idle":
             f.recommended_action = "Deallocate or delete (idle)."
@@ -260,6 +261,7 @@ def recommend_rightsizing(
             f.est_monthly_savings_usd = (
                 monthly * rightsize_savings_fraction if monthly is not None else None
             )
+            f.evidence.append("Savings are a fixed-fraction estimate, not a quoted SKU price.")
 
     # ---- 3. Advisor cost recs (validated against utilization) ---------------
     types_by_id = {_key(r.get("resourceId")): str(r.get("type") or "").lower() or None for r in resources}
@@ -294,9 +296,11 @@ def recommend_rightsizing(
         estimated = _advisor_savings_estimate(
             _as_float(rec.get("savingsUsd")), f.current_monthly_usd, rightsize_savings_fraction
         )
-        if estimated is not None and (
-            f.est_monthly_savings_usd is None or estimated > f.est_monthly_savings_usd
-        ):
+        if _as_float(rec.get("savingsUsd")) is None and estimated is not None:
+            f.evidence.append("Savings are a fixed-fraction estimate, not an Advisor savings quote.")
+        if f.validated is False:
+            f.est_monthly_savings_usd = None
+        elif estimated is not None:
             f.est_monthly_savings_usd = estimated
 
     # ---- 4. Cost-led coverage sweep -----------------------------------------
@@ -353,7 +357,7 @@ def _inventory_idle(res: dict, rtype: str):
                 "VM is Stopped but not Deallocated.",
             )
 
-    if rtype == _PLAN_TYPE and _as_int(res.get("numberOfSites")) == 0:
+    if rtype == _PLAN_TYPE and res.get("numberOfSites") is not None and str(res["numberOfSites"]).strip() == "0":
         return (
             "idle",
             "Delete or scale down the empty App Service plan.",
@@ -472,7 +476,7 @@ def _validate_advisor(metrics, cpu_underutil_pct, min_sample_days):
     if cpu_p95 is None:
         return None
     if cpu_p95 < cpu_underutil_pct:
-        return (True, f"Utilization confirms: p95 CPU {cpu_p95:.1f}% (< {cpu_underutil_pct:.0f}%).")
+        return (None, f"Low CPU (p95 {cpu_p95:.1f}%) supports review, but CPU alone does not validate the recommendation.")
     return (False, f"Utilization contradicts Advisor: p95 CPU {cpu_p95:.1f}% (>= {cpu_underutil_pct:.0f}%) — verify before acting.")
 
 

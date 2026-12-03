@@ -129,8 +129,7 @@ Flatten each row to `{resourceId, type, sku, powerState, diskState, numberOfSite
 
 ### Step 3 — Pull utilization (Azure Monitor) for VM candidates
 
-For each VM candidate (from Advisor or inventory), pull trailing CPU so the recommendation can be
-**validated against reality**:
+For each VM candidate (from Advisor or inventory), pull trailing CPU as one signal:
 
 ```bash
 az monitor metrics list --resource <vm-resource-id> --metric "Percentage CPU" --interval PT1H --start-time <UTC-14d> --aggregation Average Maximum -o json
@@ -140,6 +139,9 @@ Reduce each series to `{cpu_p95, cpu_avg, mem_p95, sample_days}` (percent, 0–1
 95th percentile of the hourly Average series; `sample_days` is the number of distinct days covered.
 Skip resources with fewer than `min_sample_days` (default 7) of data — the skill treats them as
 unvalidated rather than guessing.
+Low CPU alone does not validate an action or its savings. Fixed-fraction savings are estimates,
+not SKU prices. Contradicted Advisor recommendations are retained for review without a savings
+claim; review memory, workload behavior, dependencies and pricing before acting.
 
 ### Step 3b — Pull request activity (Azure Monitor) for Container Apps and session pools
 

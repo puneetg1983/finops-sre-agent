@@ -95,8 +95,9 @@ read_skill_file(skill_name="finops-cost-anomaly-detection", file_path="detect.py
 ```
 
 ```python
-from detect import detect_anomalies
+from detect import anomaly_history_coverage, detect_anomalies
 anomalies = detect_anomalies(line_items)   # returns list ranked by impact_usd desc
+history = anomaly_history_coverage(line_items)
 ```
 
 `detect_anomalies` handles all detection rules — do **not** re-implement them in the prompt:
@@ -104,7 +105,13 @@ anomalies = detect_anomalies(line_items)   # returns list ranked by impact_usd d
 - Per-dimension trailing baseline (`meterCategory`, `resourceGroup`, `resourceId`); a spike fires
   when today exceeds `mean + k*std` **or** is ≥ `wow_ratio`× the same day last week, and only when
   the absolute change clears `min_delta_usd` (defaults `k=3`, `wow_ratio=1.5`, `min_delta_usd=$5`).
-- Dimensions with no prior history are labelled `new_spend`, not `spike`.
+- Missing baseline days are excluded, not treated as zero. A dimension with no observed history
+  has insufficient evidence for a comparison; do not claim no anomalies means it was checked.
+  Observed zero-cost history may produce a `new_spend` finding.
+- Check `history["partial"]` and disclose incomplete baselines; mark dashboard anomaly data partial
+  rather than presenting a lack of findings as proof that no anomalies occurred.
+- Identical underlying rows flagged across dimensions are shown once, preferring the resource.
+  Broader and narrower findings with different underlying rows can still overlap; do not sum them.
 - Billing lag: pass `assume_last_partial=True` (default) so the partial newest day is excluded and
   the last **complete** day is analysed. Never flag the partial trailing day.
 - Results are ranked by **absolute dollar impact**, not percentage.
@@ -133,7 +140,7 @@ found near this spike") rather than inventing a cause.
 Emit a ranked list; each row: `{value, current_usd, dod_delta_usd, dod_delta_pct, wow_delta_usd,
 date, kind, candidate cause(s) with links}`, plus a one-line executive summary. In scheduled mode,
 **report only when `detect_anomalies` returns a non-empty list**; otherwise emit a short "no
-anomalies" line.
+anomalies detected in the available history" line, and disclose any missing history.
 
 ## Delivery modes
 

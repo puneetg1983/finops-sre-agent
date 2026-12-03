@@ -22,7 +22,7 @@ scheduled mutations, or filtered budget creation.
 - Creates are scope-wide. Reject a create with a filter.
 - API `2023-05-01` plans use category `Cost` only.
 - Updates preserve time grain, valid time period, filter, and notifications unless explicitly
-  changed.
+  changed. Clearing an existing filter is rejected because it widens the budget.
 - A create requires `timePeriod.startDate` on the first day of a month at `00:00:00Z`, no earlier
   than `2017-06-01` and no later than the first day of the month 12 months after planning time.
   A create or explicit time-period change cannot start before the current selected grain period
@@ -163,6 +163,11 @@ Deterministic basis:
 Add headroom (default 15%) and reuse the helper's nice upward rounding. Never call the Cost
 Management Query API directly, and never call ARM MCP `create_budget` or any other write tool. If aggregates are partial/incomplete, do not derive an executable plan. A
 human-supplied explicit amount may still be planned, with a prominent partial-evidence warning.
+Usage totals are in USD. Before deriving a create amount, establish the target budget currency
+from the billing scope and pass `budget_currency="USD"` only if confirmed USD. For an update,
+the existing budget's spend units must confirm USD, or the currency must be independently
+confirmed. Do not derive a USD amount for a non-USD or unknown-currency budget; request an
+explicit amount in the budget's own currency. A derived amount must be positive.
 
 ### 3. Build the proposal and script
 
@@ -176,6 +181,7 @@ proposal = build_budget_proposal(
     name=name,
     exact_budget=exact_budget,
     amount=amount,                   # or period_totals=period_totals
+    budget_currency="USD",          # only after independently confirming the budget is USD
     time_grain="Monthly",            # omit on update to preserve
     time_period={
         "startDate": "2026-08-01T00:00:00Z",

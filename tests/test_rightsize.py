@@ -86,6 +86,8 @@ def test_moderate_cpu_vm_flagged_oversized_half_savings():
     out = recommend(resources=res, utilization=util, costs={VM: 100.0})
     assert out and out[0]["kind"] == "oversized"
     assert out[0]["estMonthlySavingsUsd"] == 50.0
+    assert out[0]["validated"] is None
+    assert any("fixed-fraction" in item for item in out[0]["evidence"])
 
 
 def test_healthy_vm_not_flagged():
@@ -118,10 +120,9 @@ def test_advisor_confirmed_by_low_utilization():
     out = recommend(resources=res, utilization=util, advisor=advisor, costs={VM: 120.0})
     f = out[0]
     # Utilization-driven oversized finding merges with the Advisor rec on the same id.
-    assert f["validated"] is True
+    assert f["validated"] is None
     assert "advisor" in f["sources"] and "azure-monitor" in f["sources"]
-    # Advisor's explicit savings ($40) beats the 50%-estimate ($60)? No: max is taken.
-    assert f["estMonthlySavingsUsd"] == 60.0
+    assert f["estMonthlySavingsUsd"] == 40.0
 
 
 def test_advisor_contradicted_by_high_utilization():
@@ -132,7 +133,15 @@ def test_advisor_contradicted_by_high_utilization():
     assert len(out) == 1
     f = out[0]
     assert f["validated"] is False
+    assert f["estMonthlySavingsUsd"] is None
     assert any("contradicts" in e.lower() for e in f["evidence"])
+
+
+def test_missing_site_count_does_not_mark_app_service_plan_empty():
+    for sites in (None, "invalid"):
+        res = [{"resourceId": PLAN, "type": "microsoft.web/serverfarms",
+                "numberOfSites": sites}]
+        assert recommend(resources=res, costs={PLAN: 100}) == []
 
 
 def test_case_insensitive_join_across_sources():

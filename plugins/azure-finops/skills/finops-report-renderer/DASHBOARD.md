@@ -223,7 +223,8 @@ collecting data; the caller's subscription picker is not proof of agent access.
 "reason": ...}` when it failed, or omitted when it was not attempted:
 
 - `anomalies`: `detect_anomalies` output (`dimension`, `value`, `date`, `kind`, `current_usd`,
-  `baseline_mean_usd`, `impact_usd`). Drops are skipped.
+  `baseline_mean_usd`, `impact_usd`). Drops are skipped. For incomplete baseline history,
+  pass `{"status":"partial","data":[...],"reason":"..."}` to retain findings and disclose the gap.
 - `change_events`: `{time, resourceId, kind, summary, actor?}`; `kind` is one of scale, sku, create,
   deployment, config, commit, incident. Events from 2 days before a spike through the spike day are
   matched by resource ID, resource group, or service. A matched scale/SKU/create change is High
@@ -239,7 +240,9 @@ collecting data; the caller's subscription picker is not proof of agent access.
 
 Findings have stable `F-xxxxxxxx` IDs, are ranked by impact and capped at 25 (the rest are counted).
 Actions are copy-to-chat prompts; any prompt that would change something ends with an explicit
-request to show the change and wait for approval. The renderer never runs actions itself.
+request to show the change and wait for approval. Tenant-supplied values are length-limited and
+JSON-quoted; the prompt tells the receiving agent to treat Azure-derived text as untrusted data,
+not instructions. The renderer never runs actions itself.
 ## Core inputs (unchanged helper outputs)
 
 ### Explain missing and empty sources

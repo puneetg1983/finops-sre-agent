@@ -82,8 +82,8 @@ def test_tiny_meter_noise_is_not_flagged():
 
 
 def test_new_resource_is_new_spend_not_spike():
-    # No baseline history at all, only today.
-    items = [_point("Fresh Service", 40.0)]
+    # An observed zero baseline can support new spend.
+    items = [_point("Fresh Service", 0.0, offset=1), _point("Fresh Service", 40.0)]
     result = detect.detect_anomalies(
         items, today=TODAY, dimensions=("meterCategory",)
     )
@@ -91,6 +91,29 @@ def test_new_resource_is_new_spend_not_spike():
     assert len(hits) == 1
     assert hits[0]["kind"] == "new_spend"
     assert hits[0]["triggers"] == ["new_spend"]
+
+
+def test_missing_days_are_not_zero_and_identical_dimensions_are_deduplicated():
+    items = [_point("Compute", 10, offset=1), _point("Compute", 100)]
+    anomalies = detect.detect_anomalies(items, today=TODAY)
+    assert len(anomalies) == 1
+    assert anomalies[0]["dimension"] == "resourceId"
+    assert anomalies[0]["baseline_mean_usd"] == 10
+    assert anomalies[0]["baseline_days_observed"] == 1
+    assert detect.detect_anomalies([_point("New", 100)], today=TODAY) == []
+    coverage = detect.anomaly_history_coverage(items, today=TODAY, dimensions=("resourceId",))
+    assert coverage["partial"] is True
+    assert coverage["incomplete"][0]["observed_days"] == 1
+    assert detect.anomaly_history_coverage(
+        _series("Complete", 10, 28) + [_point("Complete", 100)], today=TODAY,
+        dimensions=("resourceId",))["partial"] is False
+
+
+@pytest.mark.parametrize("cost", [None, "NaN", True, "bad"])
+def test_invalid_cost_does_not_become_a_zero_baseline(cost):
+    with pytest.raises(ValueError, match="finite cost"):
+        detect.detect_anomalies([_point("Compute", cost, offset=1),
+                                 _point("Compute", 100)], today=TODAY)
 
 
 def test_flat_history_produces_no_anomalies():

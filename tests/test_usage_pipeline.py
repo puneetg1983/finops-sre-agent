@@ -91,6 +91,18 @@ def test_rejects_pages_from_a_restarted_chain():
         )
 
 
+def test_complete_chain_with_missing_cost_is_partial():
+    result = usage.prepare_usage_details([
+        {"request_url": "https://management.azure.com/usage",
+         "value": [_row("one", "managed", None), _row("two", "managed", "2")],
+         "nextLink": None}
+    ], [RG])
+    assert result["chain_complete"] is True
+    assert result["partial"] is True
+    assert result["invalid_cost_count"] == 1
+    assert str(result["included_cost"]) == "2"
+
+
 def test_incomplete_chain_fails_closed_by_default():
     pages = [
         {

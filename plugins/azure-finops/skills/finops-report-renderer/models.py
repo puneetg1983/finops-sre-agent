@@ -11,6 +11,7 @@ _STATUS_ORDER = {
     "over_budget": 0,
     "forecast_over": 1,
     "at_risk": 2,
+    "unknown": 2,
     "on_track": 3,
 }
 _VERIFY_HINTS = {"commitment_opportunity", "compute_no_tokens_verify"}
@@ -75,7 +76,7 @@ def _decimal(value, field, *, optional=False):
     if value is None:
         if optional:
             return None
-        return Decimal(0)
+        raise ValueError(f"{field} is required")
     if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
         raise ValueError(f"{field} must be a finite number")
     if isinstance(value, float) and not math.isfinite(value):
@@ -291,7 +292,7 @@ def build_cost_overview_model(
 
     overview = _object(overview, "overview")
     total = _decimal(
-        _field(overview, "total_usd", "totalUsd"), "overview.total_usd"
+        _field(overview, "total_usd", "totalUsd"), "overview.total_usd", optional=True
     )
     daily = []
     for index, row in enumerate(
@@ -350,6 +351,8 @@ def build_cost_overview_model(
         partial=partial,
         warnings=warnings,
         scope_coverage=coverage,
+        extra_partial=total is None,
+        extra_warnings=["Total cost was not supplied."] if total is None else [],
     )
     chart = {
         "type": "line",
@@ -425,6 +428,8 @@ def build_rightsizing_savings_model(
         )
         validated_raw = row.get("validated")
         validated = _validated(validated_raw, f"{prefix}.validated")
+        if validated_raw is False:
+            savings = None
         evidence = _strings(row.get("evidence"), f"{prefix}.evidence")
         findings.append(
             {
@@ -460,11 +465,12 @@ def build_rightsizing_savings_model(
             row["evidence"],
         )
     )
-    quantified = [row["savings"] for row in findings if row["savings"] is not None]
-    total_savings = sum(quantified, Decimal(0))
+    quantified = [row["savings"] for row in findings
+                  if row["savings"] is not None and row["validated_raw"] is not False]
+    total_savings = sum(quantified, Decimal(0)) if quantified or not findings else None
     verified_count = sum(row["validated_raw"] is True for row in findings)
     verify_count = len(findings) - verified_count
-    chart_rows = [row for row in findings if row["savings"] is not None][:10]
+    chart_rows = [row for row in findings if row["savings"] is not None and row["validated_raw"] is not False][:10]
 
     context = _context(
         source,
@@ -483,7 +489,7 @@ def build_rightsizing_savings_model(
                 "label": "Estimated monthly savings",
                 "value": _money(total_savings),
                 "detail": f"{len(quantified)} quantified recommendations",
-                "tone": "good",
+                "tone": "good" if total_savings is not None else "neutral",
             },
             {
                 "label": "Recommendations",
@@ -566,7 +572,7 @@ def build_budget_status_model(
         scope = _text(row.get("scope"), f"{prefix}.scope")
         currency = _text(row.get("currency"), f"{prefix}.currency", default="USD") or "USD"
         amount = _decimal(row.get("amount"), f"{prefix}.amount", optional=True)
-        current = _decimal(row.get("current_spend"), f"{prefix}.current_spend")
+        current = _decimal(row.get("current_spend"), f"{prefix}.current_spend", optional=True)
         used = _decimal(row.get("pct_used"), f"{prefix}.pct_used", optional=True)
         forecast = _decimal(
             row.get("forecast_spend"), f"{prefix}.forecast_spend", optional=True
@@ -654,6 +660,8 @@ def build_budget_status_model(
         generated.append(
             "Azure updates currentSpend asynchronously; zero spend on a new budget may not be synchronized yet."
         )
+    if any(row["status"] == "unknown" for row in budgets):
+        generated.append("Some budget statuses could not be determined because spend or amount is missing.")
     context = _context(
         result,
         refreshed_at=refreshed_at,
@@ -661,6 +669,7 @@ def build_budget_status_model(
         partial=partial,
         warnings=warnings,
         scope_coverage=scope_coverage,
+        extra_partial=any(row["status"] == "unknown" for row in budgets),
         extra_warnings=generated,
     )
 
@@ -675,13 +684,13 @@ def build_budget_status_model(
             chart_values.append(_chart_number(row["forecast_pct"]))
 
     total_amount = _decimal(
-        summary.get("total_amount"), "result.summary.total_amount"
+        summary.get("total_amount"), "result.summary.total_amount", optional=True
     )
     total_current = _decimal(
-        summary.get("total_current"), "result.summary.total_current"
+        summary.get("total_current"), "result.summary.total_current", optional=True
     )
     total_forecast = _decimal(
-        summary.get("total_forecast"), "result.summary.total_forecast"
+        summary.get("total_forecast"), "result.summary.total_forecast", optional=True
     )
     over = _integer(summary.get("over_budget"), "result.summary.over_budget")
     forecast_over = _integer(
@@ -706,7 +715,7 @@ def build_budget_status_model(
                 "label": "Gated budgets",
                 "value": str(len(gates)),
                 "detail": f"{over} over, {forecast_over} forecast over",
-                "tone": "critical" if gates else "good",
+                "tone": "critical" if gates else ("warning" if any(row["status"] == "unknown" for row in budgets) else "good"),
             },
             {
                 "label": "Portfolio states",
@@ -778,6 +787,8 @@ def _optimization_rightsizing(rows):
             f"{prefix}.estMonthlySavingsUsd",
             optional=True,
         )
+        if row.get("validated") is False:
+            savings = None
         result.append(
             {
                 "resource_id": resource_id,
@@ -787,6 +798,7 @@ def _optimization_rightsizing(rows):
                 ),
                 "savings": savings,
                 "validation": _validated(row.get("validated"), f"{prefix}.validated"),
+                "validated_raw": row.get("validated"),
             }
         )
     result.sort(
@@ -1029,7 +1041,8 @@ def build_cost_optimization_model(
             ["Run-rate budget forecasts are estimates."] if has_run_rate else []
         ),
     )
-    chart_rows = [row for row in rightsizing if row["savings"] is not None][:10]
+    chart_rows = [row for row in rightsizing
+                  if row["savings"] is not None and row["validated_raw"] is not False][:10]
     monthly_spend = _decimal(
         headline.get("total_monthly_spend"),
         "result.headline.total_monthly_spend",
@@ -1038,19 +1051,21 @@ def build_cost_optimization_model(
     potential_savings = _decimal(
         headline.get("potential_monthly_savings"),
         "result.headline.potential_monthly_savings",
+        optional=True,
     )
     anomaly_count = _integer(
-        headline.get("anomaly_count"), "result.headline.anomaly_count"
+        headline.get("anomaly_count"), "result.headline.anomaly_count", default=None
     )
     budgets_over = _integer(
-        headline.get("budgets_over"), "result.headline.budgets_over"
+        headline.get("budgets_over"), "result.headline.budgets_over", default=None
     )
     budgets_forecast = _integer(
         headline.get("budgets_forecast_over"),
         "result.headline.budgets_forecast_over",
+        default=None,
     )
     untagged = _decimal(
-        headline.get("untagged_usd"), "result.headline.untagged_usd"
+        headline.get("untagged_usd"), "result.headline.untagged_usd", optional=True
     )
     priorities_have_resource_ids = any(
         row["resource_id"].startswith("/") and "/providers/" in row["resource_id"].casefold()
@@ -1067,14 +1082,14 @@ def build_cost_optimization_model(
                 "label": "Potential monthly savings",
                 "value": _money(potential_savings),
                 "detail": "Rightsizing only",
-                "tone": "good",
+                "tone": "good" if potential_savings is not None else "neutral",
             },
-            {"label": "Anomalies", "value": str(anomaly_count), "detail": "Cost spikes/new spend"},
+            {"label": "Anomalies", "value": "—" if anomaly_count is None else str(anomaly_count), "detail": "Cost spikes/new spend"},
             {
                 "label": "Budget gates",
-                "value": str(budgets_over + budgets_forecast),
-                "detail": f"{budgets_over} over, {budgets_forecast} forecast over",
-                "tone": "critical" if budgets_over + budgets_forecast else "good",
+                "value": "—" if budgets_over is None or budgets_forecast is None else str(budgets_over + budgets_forecast),
+                "detail": "Budget analysis not available" if budgets_over is None or budgets_forecast is None else f"{budgets_over} over, {budgets_forecast} forecast over",
+                "tone": "neutral" if budgets_over is None or budgets_forecast is None else ("critical" if budgets_over + budgets_forecast else "good"),
             },
             {"label": "Untagged spend", "value": _money(untagged), "detail": "Governance exposure"},
         ],

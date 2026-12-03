@@ -27,9 +27,6 @@ FILTER_SCOPE_COUNT = 30
 FILTER_TIMING_SAMPLES = 3
 FILTER_SPEEDUP_TARGET = Decimal("5")
 PROMPT_REDUCTION_TARGET = Decimal("0.35")
-ALLOWED_REPORT_SCRIPT_SOURCES = {
-    "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
-}
 FORBIDDEN_VIEW_TIME_SCRIPT_MARKERS = (
     "window.sreagent",
     "fetch(",
@@ -240,7 +237,7 @@ def _render_gate(render_report):
         "deterministic": first == second,
         "single_csp": len(audit.csp) == 1,
         "csp_default_deny": directives.get("default-src") == ["'none'"],
-        "csp_connect_restricted": directives.get("connect-src") == ["'self'"],
+        "csp_connect_restricted": directives.get("connect-src") == ["'none'"],
         "csp_nonce_placeholder": "'nonce-{REPORT_NONCE}'"
         in directives.get("script-src", []),
         "csp_disallows_unsafe_inline_scripts": "'unsafe-inline'"
@@ -249,8 +246,7 @@ def _render_gate(render_report):
         and set(audit.style_nonces) == {"{REPORT_NONCE}"},
         "all_inline_scripts_nonce_protected": bool(audit.inline_script_nonces)
         and set(audit.inline_script_nonces) == {"{REPORT_NONCE}"},
-        "only_pinned_report_scripts": set(audit.external_scripts)
-        == ALLOWED_REPORT_SCRIPT_SOURCES,
+        "no_external_report_scripts": not audit.external_scripts,
         "no_inline_event_handlers": not audit.event_handlers,
         "no_view_time_tools": not any(
             marker in report_text for marker in FORBIDDEN_VIEW_TIME_SCRIPT_MARKERS

@@ -514,12 +514,14 @@ def test_exact_decimal_coverage_reconciles_included_excluded_unattributed():
     assert result["attribution_coverage_pct"] == Decimal("66.67")
 
 
-def test_invalid_cost_is_zero_with_deterministic_diagnostic():
+def test_invalid_cost_marks_partial_and_excludes_invalid_row():
     result = scope.filter_usage_details(
         [_row("NaN", instanceName=VM_A)], [SUB_A]
     )
-    assert result["included_count"] == 1
+    assert result["included_count"] == 0
     assert result["included_cost"] == Decimal("0")
+    assert result["partial"] is True
+    assert result["invalid_cost_count"] == 1
     assert result["diagnostics"][0]["code"] == "invalid_cost"
 
 

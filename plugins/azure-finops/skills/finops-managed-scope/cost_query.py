@@ -547,8 +547,17 @@ def prepare_cost_query(
         filter_scopes,
         management_group_expansions=management_group_expansions,
     )
+    if coverage["partial"]:
+        problems.append(f"{coverage['invalid_cost_count']} rows have invalid or missing cost")
+        warnings.append(problems[-1])
+        if require_complete:
+            raise ValueError("incomplete query_costs results: " + problems[-1])
 
     partial_scopes = {item["scope"].casefold() for item in truncated + gaps}
+    partial_scopes.update(
+        row["queryScope"].casefold() for row in coverage["invalid_cost_rows"]
+        if row.get("queryScope")
+    )
     scope_coverage = []
     for key in sorted({*slices_by_scope, *(scope.casefold() for scope in missing)}):
         scope = allowed.get(key) or expected.get(key)

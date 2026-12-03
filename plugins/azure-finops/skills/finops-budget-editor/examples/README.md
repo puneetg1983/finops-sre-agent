@@ -21,6 +21,7 @@ proposal = module.build_budget_proposal(
     scope="/subscriptions/000",
     name="prod-monthly",
     exact_budget=None,
+    budget_currency="USD",  # The example's target budget currency is confirmed USD.
     period_totals={
         "current_period_total": 800.0,
         "prior_complete_period_totals": [900.0, 950.0, 1000.0],

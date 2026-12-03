@@ -15,18 +15,9 @@ _models = module_from_spec(_spec)
 _spec.loader.exec_module(_models)
 
 
-_CSP = """default-src 'none';
-script-src 'self' 'nonce-{REPORT_NONCE}' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://esm.sh;
-style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
-font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
-img-src 'self' data: blob: https:;
-connect-src 'self';"""
-
-_CHART_JS = (
-    '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" '
-    'integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" '
-    'crossorigin="anonymous"></script>'
-)
+_CSP = ("default-src 'none'; script-src 'nonce-{REPORT_NONCE}'; "
+        "style-src 'nonce-{REPORT_NONCE}'; img-src data:; connect-src 'none'; "
+        "base-uri 'none'; form-action 'none';")
 
 _TONES = {"neutral", "good", "warning", "critical"}
 _STATUS_LABELS = {
@@ -1381,54 +1372,10 @@ def _service_bars(section):
 
 
 def _chart(model):
-    chart = model.get("chart")
-    if chart is None:
-        return "", ""
-    if not isinstance(chart, dict):
-        raise ValueError("chart must be an object")
-    chart_type = str(chart.get("type") or "bar")
-    if chart_type not in {"bar", "line", "doughnut"}:
-        raise ValueError("chart.type must be bar, line, or doughnut")
-    label = _required_text(chart, "label")
-    labels = _list(chart.get("labels"), "chart.labels")
-    values = _list(chart.get("values"), "chart.values")
-    if len(labels) != len(values):
-        raise ValueError("chart labels and values must have equal length")
-    if not labels:
-        return '<p class="empty">No chart data was produced.</p>', ""
-    data = {
-        "type": chart_type,
-        "label": label,
-        "labels": [str(item) for item in labels],
-        "values": values,
-    }
-    payload = json.dumps(data, ensure_ascii=True, separators=(",", ":")).replace(
-        "</", "<\\/"
-    )
-    markup = '<section><h2>Trend</h2><div class="chart-wrap"><canvas id="finops-chart"></canvas></div></section>'
-    script = f"""
-<script nonce="{{REPORT_NONCE}}">
-const chartData = {payload};
-const chartCanvas = document.getElementById('finops-chart');
-if (chartCanvas && window.Chart) {{
-  new Chart(chartCanvas, {{
-    type: chartData.type,
-    data: {{
-      labels: chartData.labels,
-      datasets: [{{
-        label: chartData.label,
-        data: chartData.values,
-        borderColor: getComputedStyle(document.documentElement).getPropertyValue('--cp-accent').trim(),
-        backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--cp-accent-soft').trim(),
-        borderWidth: 2,
-        tension: 0.25
-      }}]
-    }},
-    options: {{responsive: true, maintainAspectRatio: false}}
-  }});
-}}
-</script>"""
-    return markup, script
+    markup = _dashboard_chart(model)
+    if model.get("chart") is not None and not markup:
+        markup = '<p class="empty">No chart data was produced.</p>'
+    return markup, ""
 
 
 def _dashboard_chart(model):
@@ -1873,6 +1820,8 @@ def render_report(model):
         _metrics(model) + chart_markup + _sections(model)
     )
     stylesheet = Path(__file__).with_name("theme.css").read_text(encoding="utf-8")
+    if not is_dashboard:
+        stylesheet += "\n" + Path(__file__).with_name("dashboard.css").read_text(encoding="utf-8")
     scope_modes = {
         "managed": "Managed resources",
         "everything": "Everything (tenant)",
@@ -1929,7 +1878,6 @@ def render_report(model):
 <style nonce="{{REPORT_NONCE}}">
 {stylesheet}
 </style>
-{_CHART_JS if chart_script else ""}
 </head>
 <body{body_class}>
 {sprite}<main>

@@ -70,12 +70,13 @@ def test_discover_picks_the_identity_the_azure_tools_run_as():
     assert disc["identity"]["principalId"] == UAMI_PRINCIPAL
     assert disc["identity"]["kind"] == "UserAssigned"
     assert disc["costReaderScopes"] == [
-        f"/subscriptions/{SUB}",
+        f"/subscriptions/{SUB}/resourceGroups/rg1",
+        f"/subscriptions/{SUB}/resourceGroups/rg2",
         f"/subscriptions/{SUB2}",
         "/providers/Microsoft.Management/managementGroups/mg1",
     ]
     keys = [r["key"] for r in disc["requirements"]]
-    assert keys == ["agent-reader", "cost-1", "cost-2", "cost-3"]
+    assert keys == ["agent-reader", "cost-1", "cost-2", "cost-3", "cost-4"]
     for req in disc["requirements"]:
         cmd = req["checkCommand"]
         assert cmd.startswith("az role assignment list ")
@@ -117,15 +118,15 @@ def test_grant_plan_only_grants_what_is_missing(tmp_path):
     })
     plan = setup.grant_plan(disc, checks)
     assert [s["key"] for s in plan["satisfied"]] == ["agent-reader"]
-    assert [g["key"] for g in plan["grants"]] == ["cost-1", "cost-2", "cost-3"]
-    assert plan["uncheckedKeys"] == ["cost-3"]
+    assert [g["key"] for g in plan["grants"]] == ["cost-1", "cost-2", "cost-3", "cost-4"]
+    assert plan["uncheckedKeys"] == ["cost-3", "cost-4"]
     for grant in plan["grants"]:
         assert grant["role"] == "Cost Management Reader"
         assert grant["command"].startswith(
             f"az role assignment create --assignee-object-id {UAMI_PRINCIPAL} "
             "--assignee-principal-type ServicePrincipal --role \"Cost Management Reader\" --scope ")
         assert "--subscription " in grant["command"]
-    assert f"--subscription {SUB2}" in plan["grants"][1]["command"]
+    assert f"--subscription {SUB2}" in plan["grants"][2]["command"]
 
 
 def test_grant_plan_everything_in_place(tmp_path):
@@ -134,15 +135,16 @@ def test_grant_plan_everything_in_place(tmp_path):
         "agent-reader": ["Reader"], "cost-1": ["Cost Management Reader"],
         "cost-2": '{"output": "[\\"Reader\\"]"}',  # wrapped tool output is tolerated
         "cost-3": [{"roleDefinitionName": "Cost Management Contributor"}],
+        "cost-4": ["Reader"],
     })
     plan = setup.grant_plan(disc, checks)
-    assert plan["grants"] == [] and len(plan["satisfied"]) == 4
+    assert plan["grants"] == [] and len(plan["satisfied"]) == 5
 
 
 def test_grant_plan_without_checks_grants_all_and_never_writes_roles():
     disc = setup.discover(agent_doc(), "MSIClient-" + CLIENT)
     plan = setup.grant_plan(disc)
-    assert len(plan["grants"]) == 4
+    assert len(plan["grants"]) == 5
     assert plan["grants"][0]["role"] == "Reader" and plan["grants"][0]["scope"] == AGENT
     text = json.dumps(plan).lower()
     for forbidden in ("contributor\" --", "owner", "user access administrator", "delete"):
@@ -270,7 +272,7 @@ def test_cli_end_to_end(tmp_path):
     disc = tmp_path / "disc.json"
     disc.write_text(out.stdout)
     out = run("grant-plan", "--discovery", str(disc))
-    assert out.returncode == 0 and len(json.loads(out.stdout)["grants"]) == 4
+    assert out.returncode == 0 and len(json.loads(out.stdout)["grants"]) == 5
     bad = run("task-plan", "--agent-resource-id", "nope")
     assert bad.returncode == 2 and "finops-setup:" in bad.stderr
 
@@ -423,7 +425,10 @@ def test_selected_subscription_grants_preserve_separate_anomaly_requirements():
                           subscription_inventory=subscription_inventory())
     assert disc["dashboardScopes"] == [f"/subscriptions/{SUB}"]
     assert disc["costReaderScopes"] == [
-        f"/subscriptions/{SUB}", f"/subscriptions/{SUB2}",
+        f"/subscriptions/{SUB}",
+        f"/subscriptions/{SUB}/resourceGroups/rg1",
+        f"/subscriptions/{SUB}/resourceGroups/rg2",
+        f"/subscriptions/{SUB2}",
         "/providers/Microsoft.Management/managementGroups/mg1"]
 
 

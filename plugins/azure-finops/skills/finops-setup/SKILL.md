@@ -112,6 +112,10 @@ correlation unless supplied. Never ask for secrets.
    on each exact selected subscription for the resolved agent principal, plus any separate
    managed-resource anomaly scopes printed by the plan. No tenant root grant is needed for
    the dashboard. Never grant a broader scope just because some selected subscriptions fail.
+   For a managed resource group, grant at that resource group, not its parent subscription.
+   The UsageDetails fallback may require broader subscription access; disclose the limitation
+   and obtain separate explicit consent before requesting any broader access. If consent is not
+   given, leave the fallback unavailable rather than widening access.
 4. Success or "role assignment already exists" is done. If consent is declined, do not retry,
    change scope, or execute a grant elsewhere. If the user lacks grant rights, generate
    `python3 $SKILL_DIR/setup.py grant-script --discovery tmp/finops-setup/discovery.json

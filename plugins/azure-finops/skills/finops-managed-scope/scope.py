@@ -448,15 +448,15 @@ def _row_identity(row):
 def _row_cost(row):
     value = _ci_get(row, "cost", "costInUSD", "pretaxCost")
     if value in (None, ""):
-        return Decimal("0"), "missing cost; treated as 0"
+        return None, "missing cost"
     if isinstance(value, bool):
-        return Decimal("0"), "boolean cost is invalid; treated as 0"
+        return None, "boolean cost is invalid"
     try:
         cost = value if isinstance(value, Decimal) else Decimal(str(value))
     except (InvalidOperation, ValueError):
-        return Decimal("0"), f"invalid cost {value!r}; treated as 0"
+        return None, f"invalid cost {value!r}"
     if not cost.is_finite():
-        return Decimal("0"), f"non-finite cost {value!r}; treated as 0"
+        return None, f"non-finite cost {value!r}"
     return cost, None
 
 
@@ -478,6 +478,7 @@ def filter_usage_details(
     included_rows = []
     excluded_rows = []
     unattributed_rows = []
+    invalid_cost_rows = []
     included_cost = Decimal("0")
     excluded_cost = Decimal("0")
     unattributed_cost = Decimal("0")
@@ -500,7 +501,7 @@ def filter_usage_details(
         identity = _row_identity(row)
         if identity in seen:
             duplicate_count += 1
-            duplicate_cost += _row_cost(row)[0]
+            duplicate_cost += _row_cost(row)[0] or Decimal("0")
             diagnostics.append(
                 _diagnostic(
                     "duplicate_usage_row",
@@ -514,6 +515,7 @@ def filter_usage_details(
 
         cost, cost_error = _row_cost(row)
         if cost_error:
+            invalid_cost_rows.append(row)
             diagnostics.append(
                 _diagnostic(
                     "invalid_cost",
@@ -521,6 +523,7 @@ def filter_usage_details(
                     row_index=index,
                 )
             )
+            continue
 
         resource_id, id_error = _row_resource_id(row)
         metadata_scope = _metadata_scope(row)
@@ -569,7 +572,7 @@ def filter_usage_details(
     included_count = len(included_rows)
     excluded_count = len(excluded_rows)
     unattributed_count = len(unattributed_rows)
-    unique_count = included_count + excluded_count + unattributed_count
+    unique_count = included_count + excluded_count + unattributed_count + len(invalid_cost_rows)
     total_cost = included_cost + excluded_cost + unattributed_cost
     attributed_count = included_count + excluded_count
     coverage = (
@@ -584,6 +587,9 @@ def filter_usage_details(
         "included_rows": included_rows,
         "excluded_rows": excluded_rows,
         "unattributed_rows": unattributed_rows,
+        "invalid_cost_rows": invalid_cost_rows,
+        "invalid_cost_count": len(invalid_cost_rows),
+        "partial": bool(invalid_cost_rows),
         "included": included_rows,
         "excluded": excluded_rows,
         "unattributed": unattributed_rows,

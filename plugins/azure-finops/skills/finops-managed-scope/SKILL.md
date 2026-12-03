@@ -289,6 +289,9 @@ The filtering core prefers UsageDetails `instanceName` (the modern full ARM ID),
 keeps subscription-level shared charges only when the subscription itself is managed,
 and separates included, excluded, and unattributed rows. Costs and totals are
 `Decimal`; do not convert them to binary floats before reconciliation.
+Rows with missing or invalid cost are separated as `invalid_cost_rows` and make the result
+`partial`; the totals cover only valid rows. Propagate this partial state to every report
+and never derive an executable budget from it.
 
 Report `included_count`, `excluded_count`, `unattributed_count`, `duplicate_count`,
 their exact cost totals, `attribution_coverage_pct`, and deterministic diagnostics.

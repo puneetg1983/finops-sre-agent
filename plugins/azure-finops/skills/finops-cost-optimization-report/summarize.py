@@ -45,15 +45,17 @@ def _short_id(resource_id):
 
 def _rightsizing_rollup(findings):
     """Total quantified savings, count, and the top findings from recommend_rightsizing()."""
+    if findings is None:
+        return {"potential_monthly_savings": None, "count": None, "top": []}
     findings = findings or []
-    total = 0.0
+    amounts = []
     for f in findings:
         savings = _num(f.get("estMonthlySavingsUsd"))
-        if savings:
-            total += savings
+        if savings is not None and f.get("validated") is not False:
+            amounts.append(savings)
     top = findings[:_TOP_PER_SECTION]  # already sorted by savings desc by the core
     return {
-        "potential_monthly_savings": round(total, 2),
+        "potential_monthly_savings": round(sum(amounts), 2) if amounts or not findings else None,
         "count": len(findings),
         "top": top,
     }
@@ -61,6 +63,8 @@ def _rightsizing_rollup(findings):
 
 def _anomaly_rollup(anomalies):
     """Count, largest impact, and the top anomalies from detect_anomalies()."""
+    if anomalies is None:
+        return {"count": None, "top_impact_usd": None, "top": []}
     anomalies = anomalies or []
     top_impact = _num(anomalies[0].get("impact_usd")) if anomalies else None
     return {
@@ -111,8 +115,8 @@ def _governance_rollup(allocation, budget_roll):
     alloc = allocation or {}
     gates = list(budget_roll["over"]) + list(budget_roll["forecast_over"])
     return {
-        "untagged_usd": _num(alloc.get("untagged_usd")) or 0.0,
-        "unallocated_usd": _num(alloc.get("unallocated_usd")) or 0.0,
+        "untagged_usd": _num(alloc.get("untagged_usd")),
+        "unallocated_usd": _num(alloc.get("unallocated_usd")),
         "unallocated_pct": alloc.get("unallocated_pct"),
         "untagged_top": (alloc.get("untagged_resources") or [])[:_TOP_PER_SECTION],
         "tag_hygiene": (alloc.get("tag_hygiene") or [])[:_TOP_PER_SECTION],
@@ -133,7 +137,7 @@ def _priorities(rightsizing, anomalies, budget_roll, governance):
         items.append({
             "category": "rightsizing",
             "impact_type": "savings",
-            "impact_usd": _num(f.get("estMonthlySavingsUsd")),
+            "impact_usd": _num(f.get("estMonthlySavingsUsd")) if f.get("validated") is not False else None,
             "title": f"{f.get('recommendedAction') or 'Rightsize'} — {_short_id(f.get('resourceId'))}",
             "detail": f.get("kind"),
             "action": f.get("recommendedAction"),
@@ -169,7 +173,7 @@ def _priorities(rightsizing, anomalies, budget_roll, governance):
             item["resourceId"] = resource_id
         items.append(item)
 
-    if governance["untagged_usd"] > 0:
+    if governance["untagged_usd"] is not None and governance["untagged_usd"] > 0:
         items.append({
             "category": "governance",
             "impact_type": "governance",
@@ -240,10 +244,10 @@ def summarize_optimization(*, anomalies=None, rightsizing=None, allocation=None,
         "potential_monthly_savings": rightsizing_roll["potential_monthly_savings"],
         "anomaly_count": anomaly_roll["count"],
         "top_anomaly_impact_usd": anomaly_roll["top_impact_usd"],
-        "budgets_over": summary.get("over_budget", 0),
-        "budgets_forecast_over": summary.get("forecast_over", 0),
-        "budgets_at_risk": summary.get("at_risk", 0),
-        "untagged_usd": round(governance_roll["untagged_usd"], 2),
+        "budgets_over": summary.get("over_budget"),
+        "budgets_forecast_over": summary.get("forecast_over"),
+        "budgets_at_risk": summary.get("at_risk"),
+        "untagged_usd": round(governance_roll["untagged_usd"], 2) if governance_roll["untagged_usd"] is not None else None,
         "unallocated_pct": governance_roll["unallocated_pct"],
     }
 

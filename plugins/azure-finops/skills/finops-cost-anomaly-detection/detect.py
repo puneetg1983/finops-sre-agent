@@ -19,6 +19,7 @@ Line-item shape (one dict per daily cost row, already flattened by the skill):
 from __future__ import annotations
 
 import statistics
+import math
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -57,8 +58,39 @@ def _daily_totals(items, dimension, value) -> dict:
     totals: dict = defaultdict(float)
     for item in items:
         if _dimension_value(item, dimension) == value:
-            totals[_parse_date(item["date"])] += float(item.get("cost", 0.0) or 0.0)
+            cost = item.get("cost")
+            if cost is None or isinstance(cost, bool):
+                raise ValueError("anomaly cost rows require a finite cost")
+            try:
+                amount = float(cost)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("anomaly cost rows require a finite cost") from exc
+            if not math.isfinite(amount):
+                raise ValueError("anomaly cost rows require a finite cost")
+            totals[_parse_date(item["date"])] += amount
     return totals
+
+
+def anomaly_history_coverage(line_items, *, today=None, assume_last_partial=True,
+                             dimensions=DEFAULT_DIMENSIONS, baseline_days=28):
+    """Report current dimension values without complete observed baseline history."""
+    if not line_items:
+        return {"partial": True, "reason": "No daily cost rows were supplied.", "incomplete": []}
+    day = (resolve_today((i["date"] for i in line_items), assume_last_partial)
+           if today is None else _parse_date(today))
+    incomplete = []
+    for dimension in dimensions:
+        values = {_dimension_value(item, dimension) for item in line_items
+                  if _parse_date(item["date"]) == day and _dimension_value(item, dimension) is not None}
+        for value in sorted(values, key=str):
+            totals = _daily_totals(line_items, dimension, value)
+            observed = sum(day - timedelta(days=offset) in totals
+                           for offset in range(1, baseline_days + 1))
+            if observed < baseline_days:
+                incomplete.append({"dimension": dimension, "value": value,
+                                   "observed_days": observed, "required_days": baseline_days})
+    return {"partial": bool(incomplete), "reason": "Baseline history is incomplete." if incomplete else "",
+            "incomplete": incomplete}
 
 
 def _detect_for_dimension(
@@ -77,11 +109,14 @@ def _detect_for_dimension(
             continue
 
         baseline = [
-            totals.get(today - timedelta(days=offset), 0.0)
+            totals[day]
             for offset in range(1, baseline_days + 1)
+            if (day := today - timedelta(days=offset)) in totals
         ]
+        if not baseline:
+            continue  # no observed history; absence of rows does not prove zero spend
         has_history = any(v > 0 for v in baseline)
-        mean = statistics.fmean(baseline) if baseline else 0.0
+        mean = statistics.fmean(baseline)
         std = statistics.pstdev(baseline) if len(baseline) > 1 else 0.0
 
         wow_prev = totals.get(today - timedelta(days=7))
@@ -126,6 +161,12 @@ def _detect_for_dimension(
                 "dod_delta_pct": round((dod_delta / mean * 100) if mean > 0 else float("inf"), 1),
                 "wow_delta_usd": round(wow_delta, 2) if wow_delta is not None else None,
                 "impact_usd": round(impact, 2),
+                "baseline_days_observed": len(baseline),
+                "_source_rows": tuple(
+                    index for index, item in enumerate(items)
+                    if _dimension_value(item, dimension) == value
+                    and today - timedelta(days=max(baseline_days, 7)) <= _parse_date(item["date"]) <= today
+                ),
             }
         )
     return anomalies
@@ -148,7 +189,9 @@ def detect_anomalies(
     A spike fires when the current day exceeds the trailing baseline (mean + k*std)
     OR is at least `wow_ratio`x the same day last week -- in both cases only if the
     absolute change clears `min_delta_usd`. Dimensions with no prior history are
-    labelled `new_spend` instead of `spike`.
+    labelled `new_spend` instead of `spike` only when observed history is zero.
+    Missing days are excluded from the baseline; no history means no comparison.
+    Identical underlying rows reported through multiple dimensions are shown once.
     """
     if not line_items:
         return []
@@ -166,5 +209,14 @@ def detect_anomalies(
             )
         )
 
-    anomalies.sort(key=lambda a: a["impact_usd"], reverse=True)
-    return anomalies
+    specificity = {"resourceId": 0, "resourceGroup": 1, "meterCategory": 2}
+    anomalies.sort(key=lambda a: (-a["impact_usd"], specificity.get(a["dimension"], 3),
+                                  str(a["dimension"]), str(a["value"])))
+    unique, seen = [], set()
+    for anomaly in anomalies:
+        rows = anomaly.pop("_source_rows")
+        if rows in seen:
+            continue
+        seen.add(rows)
+        unique.append(anomaly)
+    return unique

@@ -64,9 +64,9 @@ def _allocation(total, untagged_usd, unallocated_usd, *, hygiene=None, untagged_
 def test_all_empty_is_a_clean_report():
     out = summarize_optimization(as_of=AS_OF)
     assert out["priorities"] == []
-    assert out["headline"]["potential_monthly_savings"] == 0.0
+    assert out["headline"]["potential_monthly_savings"] is None
     assert out["headline"]["total_monthly_spend"] is None
-    assert out["headline"]["anomaly_count"] == 0
+    assert out["headline"]["anomaly_count"] is None
     assert out["budgets"]["no_budgets"] is False  # None budgets -> empty, not "no_budgets defined"
     assert out["rightsizing"]["top"] == []
 
@@ -171,10 +171,18 @@ def test_unknown_impact_items_kept_and_sorted_last():
 
 def test_missing_inputs_become_empty_sections():
     out = summarize_optimization(rightsizing=[_finding("a", 100.0)], as_of=AS_OF)
-    assert out["anomalies"]["count"] == 0
-    assert out["governance"]["untagged_usd"] == 0.0
+    assert out["anomalies"]["count"] is None
+    assert out["governance"]["untagged_usd"] is None
     assert out["budgets"]["over"] == []
     assert out["headline"]["total_monthly_spend"] is None
+
+
+def test_contradicted_savings_are_not_included_in_rollup_or_priority():
+    findings = [_finding("a", 100), _finding("b", 50, validated=False)]
+    out = summarize_optimization(rightsizing=findings, anomalies=[], as_of=AS_OF)
+    assert out["headline"]["potential_monthly_savings"] == 100
+    assert out["headline"]["anomaly_count"] == 0
+    assert next(item for item in out["priorities"] if item["resourceId"] == "b")["impact_usd"] is None
 
 
 def test_priorities_capped_at_ten():

@@ -87,5 +87,5 @@ def prepare_usage_details(
         "request_urls": request_urls,
         "chain_complete": chain_complete,
         "remaining_next_link": expected_request_url,
-        "partial": not chain_complete,
+        "partial": not chain_complete or coverage["partial"],
     }

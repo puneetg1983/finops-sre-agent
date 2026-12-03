@@ -150,7 +150,20 @@ def test_non_numeric_amount_does_not_crash():
     e = evaluate_budgets([b], as_of=AS_OF)["budgets"][0]
     assert e["amount"] is None
     assert e["pct_used"] is None
-    assert e["status"] == "on_track"
+    assert e["status"] == "unknown"
+
+
+def test_missing_current_spend_does_not_become_healthy_zero():
+    missing = _budget("missing", 1000, None)
+    known = _budget("known", 1000, 50)
+    result = evaluate_budgets([missing, known], as_of=AS_OF)
+    item = next(row for row in result["budgets"] if row["name"] == "missing")
+    assert item["current_spend"] is None
+    assert item["forecast_spend"] is None
+    assert item["status"] == "unknown"
+    assert result["summary"]["total_current"] is None
+    assert result["summary"]["total_forecast"] is None
+    assert result["summary"]["unknown"] == 1
 
 
 def test_resource_group_scope_extracted():

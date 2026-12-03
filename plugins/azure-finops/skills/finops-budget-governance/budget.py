@@ -122,7 +122,7 @@ def _spend_amount(block):
 
 def _pct(part, whole):
     """part/whole as a rounded percentage; None when whole is missing/zero."""
-    if not whole:
+    if part is None or not whole:
         return None
     return round(100.0 * part / whole, 1)
 
@@ -226,8 +226,7 @@ def evaluate_budgets(budgets=None, *, as_of=None, mtd_spend=None):
         name = b.get("name") or props.get("name") or "(unnamed)"
         amount = _num(props.get("amount"))
         current, currency = _spend_amount(props.get("currentSpend"))
-        current = current or 0.0
-        currency = currency or "USD"
+        currency = currency or "Unknown"
 
         # Forecast: prefer Azure's, else linear run-rate extrapolation of current spend.
         azure_forecast, _ = _spend_amount(props.get("forecastSpend"))
@@ -235,7 +234,7 @@ def evaluate_budgets(budgets=None, *, as_of=None, mtd_spend=None):
             forecast, forecast_source = azure_forecast, "azure"
         else:
             frac = _grain_fraction_elapsed(props.get("timeGrain"), props.get("timePeriod"), today)
-            if frac:
+            if frac and current is not None:
                 forecast, forecast_source = round(current / frac, 2), "run-rate"
             else:
                 forecast, forecast_source = None, "unavailable"
@@ -253,7 +252,7 @@ def evaluate_budgets(budgets=None, *, as_of=None, mtd_spend=None):
             "scope": _scope_of(b, props),
             "amount": round(amount, 2) if amount is not None else None,
             "currency": currency,
-            "current_spend": round(current, 2),
+            "current_spend": round(current, 2) if current is not None else None,
             "pct_used": pct_used,
             "forecast_spend": forecast,
             "forecast_source": forecast_source,
@@ -264,9 +263,18 @@ def evaluate_budgets(budgets=None, *, as_of=None, mtd_spend=None):
         })
 
         tally[status] += 1
-        total_amount += amount or 0.0
-        total_current += current
-        total_forecast += forecast or 0.0
+        if amount is None:
+            total_amount = None
+        elif total_amount is not None:
+            total_amount += amount
+        if current is None:
+            total_current = None
+        elif total_current is not None:
+            total_current += current
+        if forecast is None:
+            total_forecast = None
+        elif total_forecast is not None:
+            total_forecast += forecast
 
     evaluated.sort(key=lambda e: _severity(e["status"]), reverse=True)
     gates = [
@@ -279,13 +287,14 @@ def evaluate_budgets(budgets=None, *, as_of=None, mtd_spend=None):
         "budget_count": len(evaluated),
         "budgets": evaluated,
         "summary": {
-            "total_amount": round(total_amount, 2),
-            "total_current": round(total_current, 2),
-            "total_forecast": round(total_forecast, 2),
+            "total_amount": round(total_amount, 2) if total_amount is not None else None,
+            "total_current": round(total_current, 2) if total_current is not None else None,
+            "total_forecast": round(total_forecast, 2) if total_forecast is not None else None,
             "over_budget": tally["over_budget"],
             "forecast_over": tally["forecast_over"],
             "at_risk": tally["at_risk"],
             "on_track": tally["on_track"],
+            "unknown": tally["unknown"],
         },
         "gates": gates,
         "no_budgets": False,
@@ -320,8 +329,8 @@ def _breached_notifications(props, pct_used, pct_forecast):
 
 def _classify(amount, current, forecast, pct_used, breached):
     """Bucket a budget: over_budget > forecast_over > at_risk > on_track."""
-    if amount is None:
-        return "on_track"
+    if amount is None or amount <= 0 or current is None:
+        return "unknown"
     if current >= amount:
         return "over_budget"
     if forecast is not None and forecast >= amount:
@@ -335,7 +344,7 @@ def _classify(amount, current, forecast, pct_used, breached):
 
 def _mtd_crosscheck(agent_mtd, azure_current):
     """Compare an independent month-to-date sum to Azure's currentSpend; None if not provided."""
-    if agent_mtd is None:
+    if agent_mtd is None or azure_current is None:
         return None
     delta = round(agent_mtd - azure_current, 2)
     return {
@@ -361,7 +370,7 @@ def _gate_reason(e):
     return f"forecast {e['forecast_spend']} {e['currency']} vs {e['amount']} budget ({e['pct_forecast']}%, {e['forecast_source']})"
 
 
-_SEVERITY = {"over_budget": 3, "forecast_over": 2, "at_risk": 1, "on_track": 0}
+_SEVERITY = {"over_budget": 3, "forecast_over": 2, "at_risk": 1, "unknown": 1, "on_track": 0}
 
 
 def _severity(status):

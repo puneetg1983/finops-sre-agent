@@ -3,7 +3,9 @@
 import importlib.util
 import json
 import shlex
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -21,9 +23,15 @@ SPEC = importlib.util.spec_from_file_location("budget_proposals", PATH)
 budget_proposals = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(budget_proposals)
 
-build = budget_proposals.build_budget_proposal
+def build(**kwargs):
+    kwargs.setdefault("as_of", "2026-08-15")
+    kwargs.setdefault("budget_currency", "USD")
+    return budget_proposals.build_budget_proposal(**kwargs)
+
+
 compare = budget_proposals.compare_budget_readback
 derive = budget_proposals.derive_budget_amount
+BASH = shutil.which("bash") or "bash"
 
 CONTACTS = ["finops@example.org"]
 PERIOD = {
@@ -135,7 +143,7 @@ def test_update_allows_explicit_setting_overrides():
         },
         as_of="2026-08-02",
         category="Cost",
-        filters=None,
+        filters={"tags": {"name": "env", "operator": "In", "values": ["prod"]}},
         notifications={
             "forecast": {
                 "enabled": True,
@@ -149,7 +157,7 @@ def test_update_allows_explicit_setting_overrides():
     after = proposal["put_body"]["properties"]
     assert after["category"] == "Cost"
     assert after["timeGrain"] == "Quarterly"
-    assert "filter" not in after
+    assert after["filter"]["tags"]["values"] == ["prod"]
     assert set(after["notifications"]) == {"forecast"}
 
 
@@ -164,6 +172,32 @@ def test_create_rejects_filters():
             contacts=CONTACTS,
             filters={"tags": {"name": "env", "operator": "In", "values": ["prod"]}},
         )
+
+
+@pytest.mark.parametrize("filters", [None, {}])
+def test_update_rejects_clearing_existing_filter(filters):
+    with pytest.raises(ValueError, match="widen"):
+        build(scope="/subscriptions/sub", name="ops-budget", exact_budget=_exact_budget(),
+              amount=1500, filters=filters)
+
+
+def test_derived_budget_requires_positive_amount_and_confirmed_usd():
+    kwargs = dict(scope="/subscriptions/sub", name="derived", time_period=PERIOD,
+                  contacts=CONTACTS, period_totals={"current_period_total": 0,
+                  "prior_complete_period_totals": [0, 0, 0]})
+    with pytest.raises(ValueError, match="confirmed USD"):
+        build(**kwargs, budget_currency=None)
+    with pytest.raises(ValueError, match="derived amount must be positive"):
+        build(**kwargs, budget_currency="USD")
+    kwargs["period_totals"]["current_period_total"] = 100
+    with pytest.raises(ValueError, match="confirmed USD"):
+        build(**kwargs, budget_currency="EUR")
+    assert build(**kwargs, budget_currency="USD")["put_body"]["properties"]["amount"] > 0
+    with pytest.raises(ValueError, match="confirmed USD"):
+        build(scope="/subscriptions/sub", name="ops-budget",
+              exact_budget=_exact_budget(currentSpend={"amount": 10, "unit": "EUR"},
+                                         forecastSpend={"amount": 20, "unit": "EUR"}),
+              period_totals=kwargs["period_totals"], budget_currency=None)
 
 
 @pytest.mark.parametrize(
@@ -753,13 +787,18 @@ az() {{
   fi
 }}
 """
-    return subprocess.run(
-        ["bash", "-c", harness + proposal["application_script"]],
-        input=confirmation + "\n",
-        text=True,
-        capture_output=True,
-        check=False,
-    )
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory) / "application-test.sh"
+        script.write_text(harness + proposal["application_script"], encoding="utf-8", newline="\n")
+        result = subprocess.run(
+            [BASH, str(script)],
+            input=(confirmation + "\n").encode("utf-8"),
+            capture_output=True,
+            check=False,
+        )
+    return subprocess.CompletedProcess(result.args, result.returncode,
+                                       result.stdout.decode("utf-8"),
+                                       result.stderr.decode("utf-8"))
 
 
 def test_application_script_is_governed_shell_safe_and_exact():
@@ -791,7 +830,7 @@ def test_application_script_is_governed_shell_safe_and_exact():
     assert 'Budget {label} mismatch:' in script
     assert "$(" not in proposal["put_url"]
     syntax = subprocess.run(
-        ["bash", "-n"], input=script, text=True, capture_output=True, check=False,
+        [BASH, "-n"], input=script, text=True, capture_output=True, check=False,
     )
     assert syntax.returncode == 0, syntax.stderr
 

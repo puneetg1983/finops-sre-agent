@@ -188,14 +188,13 @@ def managed_scopes(managed):
 
 
 def cost_reader_scopes(scopes):
-    """UsageDetails is only exposed at subscription (for sub/RG boundaries) or MG scope."""
+    """Keep cost-reader grants within the explicitly selected boundaries."""
     out, seen = [], set()
     for scope in scopes:
-        m = _RG.fullmatch(scope) or _SUB.fullmatch(scope)
-        transport = f"/subscriptions/{m.group(1)}" if m else scope
-        if transport.casefold() not in seen:
-            seen.add(transport.casefold())
-            out.append(transport)
+        scope = canonical_scope(scope)
+        if scope.casefold() not in seen:
+            seen.add(scope.casefold())
+            out.append(scope)
     return out
 
 
@@ -335,7 +334,7 @@ def discover(agent_doc, identity_info, scope_mode="managed", dashboard_scopes=No
             "subscription": _sub_of(scope, agent_sub),
             "grantRole": COST_GRANT_ROLE,
             "satisfiedBy": list(COST_READ_ROLES),
-            "why": "read UsageDetails and budgets",
+            "why": "read cost queries and budgets within the selected scope",
         })
     for req in requirements:
         req["checkCommand"] = _check_command(req["scope"], pid, req["subscription"])
@@ -431,7 +430,7 @@ _RBAC_TEMPLATE = r"""#!/usr/bin/env bash
 # the subscriptions / management groups the agent manages. Run it in Azure Cloud Shell (Bash).
 # WHAT IT DOES (read-only roles only, idempotent, never removes anything):
 #   1. Reader                 on the agent resource  -> lets each run read managedResources
-#   2. Cost Management Reader on each cost scope     -> lets each run read UsageDetails/budgets
+#   2. Cost Management Reader on each selected cost scope -> cost queries and budgets
 # Preview first:  DRY_RUN=1 bash finops-rbac.sh
 set -euo pipefail
 
@@ -468,7 +467,7 @@ for item in items:
         item = next((low[k] for k in ("id", "resourceid", "scope") if low.get(k)), "")
     item = str(item).strip().rstrip("/")
     m = sub.match(item)
-    scope = "/subscriptions/" + m.group(1) if m else (item if mg.match(item) else "")
+    scope = item if m or mg.match(item) else ""
     if not scope:
         sys.exit("Unsupported managedResources entry: " + item)
     if scope.casefold() not in seen:

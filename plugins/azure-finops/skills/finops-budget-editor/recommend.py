@@ -720,6 +720,7 @@ def build_budget_proposal(
     filters=_UNSET,
     notifications=_UNSET,
     contacts=_UNSET,
+    budget_currency=None,
 ):
     """Build a deterministic create/update proposal without performing an Azure call."""
     scope = canonical_scope(scope)
@@ -765,6 +766,8 @@ def build_budget_proposal(
     chosen_filter = props.get("filter") if filters is _UNSET else filters
     if chosen_filter is not None and not isinstance(chosen_filter, dict):
         raise ValueError("filters must be an object or None")
+    if operation == "update" and props.get("filter") and not chosen_filter:
+        raise ValueError("removing an existing filter would widen the budget scope")
 
     if notifications is not _UNSET and contacts is not _UNSET:
         raise ValueError("provide either notifications or contacts, not both")
@@ -806,6 +809,18 @@ def build_budget_proposal(
                 "the supplied explicit amount was used"
             )
     elif period_totals is not None:
+        units = {
+            str(block["unit"]).strip().upper()
+            for block in (props.get("currentSpend"), props.get("forecastSpend"))
+            if isinstance(block, dict) and block.get("unit")
+        }
+        if budget_currency:
+            units.add(str(budget_currency).strip().upper())
+        if units != {"USD"}:
+            raise ValueError(
+                "USD period_totals require a confirmed USD budget currency; "
+                "provide an explicit amount in the budget currency otherwise"
+            )
         result = derive_budget_amount(
             chosen_grain,
             period_totals,
@@ -813,6 +828,8 @@ def build_budget_proposal(
             headroom_pct=headroom_pct,
         )
         chosen_amount = result["amount"]
+        if chosen_amount <= 0:
+            raise ValueError("derived amount must be positive; provide an explicit amount")
         derivation = result["evidence"]
         warnings.extend(result["warnings"])
     else:

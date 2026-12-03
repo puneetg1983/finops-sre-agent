@@ -72,7 +72,8 @@ def test_render_is_deterministic_secure_and_static():
     assert first == second
     assert "Content-Security-Policy" in first
     assert "nonce=\"{REPORT_NONCE}\"" in first
-    assert "sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" in first
+    assert "cdn.jsdelivr.net" not in first
+    assert "<polyline" in first and "<script src=" not in first
     assert "window.sreagent" not in first
     assert "innerHTML" not in first
     assert "Storage&lt;script&gt;" in first
@@ -542,6 +543,27 @@ def test_rightsizing_adapter_uses_decimal_boundaries_and_verify_labels():
     assert model["sections"][0]["rows"][0][7] == "verify first"
 
 
+def test_missing_cost_is_not_rendered_as_zero_and_contradicted_savings_are_excluded():
+    overview = _overview()
+    overview["total_usd"] = None
+    overview_model = models.build_cost_overview_model(overview, **_context())
+    assert overview_model["metrics"][0]["value"] == "—"
+    assert overview_model["partial"] is True
+    assert "Total cost was not supplied." in overview_model["warnings"]
+    rightsizing = [
+        {"resourceId": "/r/a", "estMonthlySavingsUsd": 20, "validated": None},
+        {"resourceId": "/r/b", "estMonthlySavingsUsd": 100, "validated": False},
+    ]
+    model = models.build_rightsizing_savings_model(rightsizing, **_context())
+    assert model["metrics"][0]["value"] == "$20.00"
+    assert model["chart"]["values"] == [20]
+
+
+def test_missing_optimization_headline_is_unknown():
+    model = models.build_cost_optimization_model({"headline": {}}, **_context())
+    assert [metric["value"] for metric in model["metrics"]] == ["—"] * 5
+
+
 def test_budget_adapter_gates_first_and_labels_estimates():
     model = models.build_budget_status_model(_budgets(), **_context())
 
@@ -897,37 +919,37 @@ def test_all_adapters_render_empty_states(builder, empty):
             models.build_cost_overview_model,
             _overview,
             "7ef73ae67ce1086e0ed8eb7a431f821c75c6c0cb8f207b4585819b3ddf4c7dab",
-            "bf07c1ea278dd29829eb0b76f88f1b7e9c45bb4f080a308aeb474ed8c4931723",
+            "712b1baf723f9e3c5ca9b1b54a0a25d17f5f64b90597cd4ec8ce07967ee10cb8",
         ),
         (
             models.build_rightsizing_savings_model,
             _rightsizing,
             "582d55595fb372e18e87690e04380614a2ba67cc84a3535f0441674e5095801f",
-            "464d655cde197da0dc22c38d8b87b62cbae7f41e974cf26f4c2cbc9e566682bf",
+            "01a8949147f1ebac34641edce1918fa35ef55f3e72d6268ecfa4c045461983ad",
         ),
         (
             models.build_budget_status_model,
             _budgets,
             "07f8af03e2ff258a9252aa7ef8697235ec6379ddf6ad10bf6ab031ef929c4732",
-            "3f81d49a111530deaa5b3f43cb93557ecbb156c905b8458512681f17d9148458",
+            "a69346616b21b0474a0a71fe221ed6825f24e08f88316d1316407046809f9e92",
         ),
         (
             models.build_cost_optimization_model,
             _optimization,
             "b042471933ac40875fa4f538021bd9bf9ab111e4908d53ee06047e53ecdd3146",
-            "be71a1bf617cd08f40731a6385630c76ea59562a11bc7b1dcc54b920684eb29f",
+            "8c0806350a7a0549ca7db8fa6ce0ceaa32f156660094f3eb447ea09af43b9914",
         ),
         (
             models.build_ai_spend_model,
             _ai_spend,
             "bb41d64f6ec60c2cb24cb5e2740b2c218b710fcb72c462ebdd2b8aa49b438eed",
-            "4ea50ea5789d2cba58e66701eb5eddc0ae08e6b3da3af97685b429387d88eff5",
+            "a62b493d0fdb466aa6f91d2f5839646dbbf274f66e8e8774f2fc75469db7a12d",
         ),
         (
             models.build_cost_vs_reliability_model,
             _reliability,
             "82f4594649f737f150f756ed662a1f062fc19dbeebfeb4be5669d0055bc4725b",
-            "a5dd78331957d4d1ec0cbdc80f2ccd784b4b1af10f1cd670fa0b5eea8e5572ab",
+            "39950371ef4e54e72743aa4918da1fc613ec5782f10078819fc61f2abb44db02",
         ),
     ],
 )
