@@ -248,6 +248,12 @@ def _spike_findings(anomalies, events, owners):
         if row.get("kind") == "drop":
             continue
         confidence, why, evidence, cause = explain_spike(row, events)
+        excluded = [_short(str(item.get("value") or "")) if item.get("dimension") == "resourceId"
+                    else str(item.get("value") or "")
+                    for item in _models._objects(row.get("excludes"), "anomaly.excludes")]
+        if excluded:
+            evidence.append("Figures leave out cost already shown in its own finding: "
+                            + ", ".join(excluded) + ".")
         value = str(row.get("value") or "(unknown)")
         scope_id = cause["resourceId"] if cause else value
         owner, owner_source = _owner_for(owners, scope_id)

@@ -223,7 +223,9 @@ collecting data; the caller's subscription picker is not proof of agent access.
 "reason": ...}` when it failed, or omitted when it was not attempted:
 
 - `anomalies`: `detect_anomalies` output (`dimension`, `value`, `date`, `kind`, `current_usd`,
-  `baseline_mean_usd`, `impact_usd`). Drops are skipped. For incomplete baseline history,
+  `baseline_mean_usd`, `impact_usd`, optional `excludes`). Drops are skipped. Each spike is
+  reported once, at its most specific scope; a broader scope that still spikes after removing
+  those rows lists them in `excludes` and the briefing says its figures leave them out. For incomplete baseline history,
   pass `{"status":"partial","data":[...],"reason":"..."}` to retain findings and disclose the gap.
 - `change_events`: `{time, resourceId, kind, summary, actor?, actorType?}`; `kind` is one of scale,
   sku, create, deployment, config, commit, incident. `actorType` is `user` or `app` (aliases

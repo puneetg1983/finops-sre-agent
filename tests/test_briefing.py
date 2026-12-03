@@ -87,6 +87,9 @@ def test_unmatched_spike_is_low_confidence_and_missing_checks_are_explicit():
     assert states == {"spike": "Checked", "waste": "Not checked", "tags": "Not checked",
                       "orphan": "Not checked", "tier": "Not checked", "agent-cost": "Could not check"}
     assert model["checks"][-1]["detail"] == "Cost Management read denied"
+    excluded = dict(inputs()["anomalies"][0], excludes=[{"dimension": "resourceId", "value": PLAN}])
+    spike = briefing.build_briefing({"anomalies": [excluded]}, generated_at=NOW, window=WINDOW)["findings"][0]
+    assert "Figures leave out cost already shown in its own finding: plan." in spike["evidence"]
     with pytest.raises(ValueError, match="unknown briefing inputs"):
         briefing.build_briefing({"snooze": []}, generated_at=NOW, window=WINDOW)
     with pytest.raises(ValueError, match="kind"):

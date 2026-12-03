@@ -97,80 +97,80 @@ def _detect_for_dimension(
     items, dimension, today, baseline_days, k, min_delta_usd, wow_ratio
 ):
     anomalies = []
-    values = {
-        _dimension_value(i, dimension)
-        for i in items
-        if _dimension_value(i, dimension) is not None
-    }
-    for value in values:
-        totals = _daily_totals(items, dimension, value)
-        current = totals.get(today, 0.0)
-        if current <= 0:
-            continue
-
-        baseline = [
-            totals[day]
-            for offset in range(1, baseline_days + 1)
-            if (day := today - timedelta(days=offset)) in totals
-        ]
-        if not baseline:
-            continue  # no observed history; absence of rows does not prove zero spend
-        has_history = any(v > 0 for v in baseline)
-        mean = statistics.fmean(baseline)
-        std = statistics.pstdev(baseline) if len(baseline) > 1 else 0.0
-
-        wow_prev = totals.get(today - timedelta(days=7))
-
-        triggers = []
-        if not has_history:
-            # First time this dimension shows meaningful spend.
-            if current >= min_delta_usd:
-                triggers.append("new_spend")
-        else:
-            baseline_hit = current > mean + k * std and (current - mean) >= min_delta_usd
-            wow_hit = (
-                wow_prev is not None
-                and wow_prev > 0
-                and current >= wow_prev * wow_ratio
-                and (current - wow_prev) >= min_delta_usd
-            )
-            if baseline_hit:
-                triggers.append("baseline")
-            if wow_hit:
-                triggers.append("wow")
-
-        if not triggers:
-            continue
-
-        kind = "new_spend" if triggers == ["new_spend"] else "spike"
-        dod_delta = current - mean
-        wow_delta = (current - wow_prev) if wow_prev is not None else None
-        impact = max(dod_delta, wow_delta if wow_delta is not None else dod_delta)
-
-        anomalies.append(
-            {
-                "dimension": dimension,
-                "value": value,
-                "date": today.isoformat(),
-                "kind": kind,
-                "triggers": triggers,
-                "current_usd": round(current, 2),
-                "baseline_mean_usd": round(mean, 2),
-                "baseline_std_usd": round(std, 2),
-                "dod_delta_usd": round(dod_delta, 2),
-                "dod_delta_pct": round((dod_delta / mean * 100) if mean > 0 else float("inf"), 1),
-                "wow_delta_usd": round(wow_delta, 2) if wow_delta is not None else None,
-                "impact_usd": round(impact, 2),
-                "baseline_days_observed": len(baseline),
-                "_source_rows": tuple(
-                    index for index, item in enumerate(items)
-                    if _dimension_value(item, dimension) == value
-                    and today - timedelta(days=max(baseline_days, 7)) <= _parse_date(item["date"]) <= today
-                ),
-            }
-        )
+    rows_by_value = defaultdict(list)
+    for index, item in enumerate(items):
+        value = _dimension_value(item, dimension)
+        if value is not None:
+            rows_by_value[value].append(index)
+    for value, rows in rows_by_value.items():
+        anomaly = _score(items, rows, dimension, value, today, baseline_days, k, min_delta_usd, wow_ratio)
+        if anomaly:
+            anomaly["_rows"] = frozenset(rows)
+            anomalies.append(anomaly)
     return anomalies
 
+
+def _score(items, rows, dimension, value, today, baseline_days, k, min_delta_usd, wow_ratio):
+    """Return one anomaly for the given cost rows, or None when they do not spike."""
+    totals = _daily_totals((items[index] for index in rows), dimension, value)
+    current = totals.get(today, 0.0)
+    if current <= 0:
+        return None
+
+    baseline = [
+        totals[day]
+        for offset in range(1, baseline_days + 1)
+        if (day := today - timedelta(days=offset)) in totals
+    ]
+    if not baseline:
+        return None  # no observed history; absence of rows does not prove zero spend
+    has_history = any(v > 0 for v in baseline)
+    mean = statistics.fmean(baseline)
+    std = statistics.pstdev(baseline) if len(baseline) > 1 else 0.0
+
+    wow_prev = totals.get(today - timedelta(days=7))
+
+    triggers = []
+    if not has_history:
+        # First time this dimension shows meaningful spend.
+        if current >= min_delta_usd:
+            triggers.append("new_spend")
+    else:
+        baseline_hit = current > mean + k * std and (current - mean) >= min_delta_usd
+        wow_hit = (
+            wow_prev is not None
+            and wow_prev > 0
+            and current >= wow_prev * wow_ratio
+            and (current - wow_prev) >= min_delta_usd
+        )
+        if baseline_hit:
+            triggers.append("baseline")
+        if wow_hit:
+            triggers.append("wow")
+
+    if not triggers:
+        return None
+
+    kind = "new_spend" if triggers == ["new_spend"] else "spike"
+    dod_delta = current - mean
+    wow_delta = (current - wow_prev) if wow_prev is not None else None
+    impact = max(dod_delta, wow_delta if wow_delta is not None else dod_delta)
+
+    return {
+        "dimension": dimension,
+        "value": value,
+        "date": today.isoformat(),
+        "kind": kind,
+        "triggers": triggers,
+        "current_usd": round(current, 2),
+        "baseline_mean_usd": round(mean, 2),
+        "baseline_std_usd": round(std, 2),
+        "dod_delta_usd": round(dod_delta, 2),
+        "dod_delta_pct": round((dod_delta / mean * 100) if mean > 0 else float("inf"), 1),
+        "wow_delta_usd": round(wow_delta, 2) if wow_delta is not None else None,
+        "impact_usd": round(impact, 2),
+        "baseline_days_observed": len(baseline),
+    }
 
 def detect_anomalies(
     line_items,
@@ -191,7 +191,9 @@ def detect_anomalies(
     absolute change clears `min_delta_usd`. Dimensions with no prior history are
     labelled `new_spend` instead of `spike` only when observed history is zero.
     Missing days are excluded from the baseline; no history means no comparison.
-    Identical underlying rows reported through multiple dimensions are shown once.
+    A spike is reported once, at its most specific dimension. A broader dimension is reported
+    only if its other rows also spike; its figures then exclude the rows already reported and
+    `excludes` lists the anomalies whose rows were removed.
     """
     if not line_items:
         return []
@@ -209,14 +211,30 @@ def detect_anomalies(
             )
         )
 
+    # Report the most specific scope first. A broader scope (resource group, service, tag) is kept
+    # only when its remaining rows still spike after removing rows already reported, and then it
+    # shows just that remaining cost so one spike is never counted twice.
     specificity = {"resourceId": 0, "resourceGroup": 1, "meterCategory": 2}
-    anomalies.sort(key=lambda a: (-a["impact_usd"], specificity.get(a["dimension"], 3),
+    anomalies.sort(key=lambda a: (specificity.get(a["dimension"], 3), -a["impact_usd"],
                                   str(a["dimension"]), str(a["value"])))
-    unique, seen = [], set()
+    kept, covered = [], set()
     for anomaly in anomalies:
-        rows = anomaly.pop("_source_rows")
-        if rows in seen:
-            continue
-        seen.add(rows)
-        unique.append(anomaly)
-    return unique
+        rows = anomaly["_rows"]
+        overlapping = [prior for prior in kept if prior["_rows"] & rows]
+        if overlapping:
+            rest = sorted(rows - covered)
+            residual = rest and _score(line_items, rest, anomaly["dimension"], anomaly["value"],
+                                       today, baseline_days, k, min_delta_usd, wow_ratio)
+            if not residual:
+                continue
+            residual["excludes"] = [{"dimension": prior["dimension"], "value": prior["value"]}
+                                    for prior in overlapping]
+            residual["_rows"] = rows
+            anomaly = residual
+        kept.append(anomaly)
+        covered |= rows
+    for anomaly in kept:
+        del anomaly["_rows"]
+    kept.sort(key=lambda a: (-a["impact_usd"], specificity.get(a["dimension"], 3),
+                             str(a["dimension"]), str(a["value"])))
+    return kept

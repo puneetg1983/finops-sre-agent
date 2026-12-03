@@ -110,7 +110,10 @@ history = anomaly_history_coverage(line_items)
   Observed zero-cost history may produce a `new_spend` finding.
 - Check `history["partial"]` and disclose incomplete baselines; mark dashboard anomaly data partial
   rather than presenting a lack of findings as proof that no anomalies occurred.
-- Identical underlying rows flagged across dimensions are shown once, preferring the resource.
+- Each spike is reported once, at the most specific dimension (resource first, then resource group,
+  then service, then tags). A broader dimension is reported only if its other rows still spike after
+  removing rows already reported; its figures then cover only that extra cost, and `excludes` lists
+  the findings it leaves out.
   Broader and narrower findings with different underlying rows can still overlap; do not sum them.
 - Billing lag: pass `assume_last_partial=True` (default) so the partial newest day is excluded and
   the last **complete** day is analysed. Never flag the partial trailing day.

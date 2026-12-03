@@ -166,6 +166,29 @@ def test_anomalies_ranked_by_absolute_dollars():
     assert result[0]["impact_usd"] > result[1]["impact_usd"]
 
 
+def test_one_resource_spike_is_not_repeated_for_its_group_and_service():
+    items = (_series("Compute", 10.0, 28, resource_id="/r/hot")
+             + [_point("Compute", 100.0, resource_id="/r/hot")]
+             + _series("Compute", 50.0, 29, resource_id="/r/quiet", start_offset=0))
+    anomalies = detect.detect_anomalies(items, today=TODAY)
+    assert [(a["dimension"], a["value"]) for a in anomalies] == [("resourceId", "/r/hot")]
+
+
+def test_broader_scope_reports_only_its_own_extra_spike():
+    items = (_series("Compute", 10.0, 28, resource_id="/r/hot")
+             + [_point("Compute", 100.0, resource_id="/r/hot")]
+             + [_point("Storage", 1.0, offset=off, resource_id=f"/r/s{n}")
+                for n in range(10) for off in range(1, 29)]
+             + [_point("Storage", 4.0, resource_id=f"/r/s{n}") for n in range(10)])
+    anomalies = detect.detect_anomalies(items, today=TODAY)
+    group = [a for a in anomalies if a["dimension"] == "resourceGroup"]
+    assert len(group) == 1
+    assert group[0]["current_usd"] == 40.0
+    assert group[0]["impact_usd"] == 30.0
+    assert group[0]["excludes"] == [{"dimension": "resourceId", "value": "/r/hot"}]
+    assert not [a for a in anomalies if a["dimension"] == "meterCategory"]
+
+
 def test_partial_last_day_is_excluded_by_resolve_today():
     # Newest distinct day is partial; resolve_today should pick the day before.
     dates = [_day(2), _day(1), _day(0)]
