@@ -957,7 +957,7 @@ def main(argv=None):
     p.add_argument("--dashboard-scope", action="append", default=[])
     p.add_argument("--tenant-id", help="verified agent subscription tenant for Everything or Selected subscriptions")
     p.add_argument("--subscriptions-json", type=Path,
-                   help="caller-visible az account list --all JSON; required for subscriptions mode, not access proof")
+                   help="agent-visible az account list --all JSON (subscriptions the agent can read); required for subscriptions mode, not cost-access proof")
 
     p = sub.add_parser("grant-plan")
     p.add_argument("--discovery", type=Path, required=True)

@@ -108,15 +108,19 @@ On large subscriptions Resource Graph caps at 1000 rows per page — **paginate 
 same `--subscriptions` value and, for RG-only scope, the same `resourceGroup =~` predicate and
 client-side ARM-prefix filter.
 
-Flatten each row to `{resourceId, type, sku, powerState, diskState, numberOfSites, environmentId, minReplicas, readySessionInstances, tags}`:
+Flatten each row to `{resourceId, type, sku, powerState, diskState, numberOfSites, dedicatedWorkloadProfiles, environmentId, minReplicas, readySessionInstances, tags}`:
 
 - **VM** `powerState` from `properties.extended.instanceView.powerState.code` (e.g.
   `PowerState/stopped` vs `PowerState/deallocated`). A **Stopped (not Deallocated)** VM still bills
   for compute.
 - **Disk** `diskState` from `properties.diskState` (`Unattached` disks are pure waste).
 - **App Service plan** `numberOfSites` from `properties.numberOfSites` (0 = empty plan).
-- **Container Apps environment** (`microsoft.app/managedenvironments`) — no extra field; the ranker
-  counts child apps from the inventory to spot **empty environments**.
+- **Container Apps environment** (`microsoft.app/managedenvironments`) `dedicatedWorkloadProfiles` =
+  the number of entries in `properties.workloadProfiles` whose `workloadProfileType` does **not** start
+  with `Consumption` (use `0` when the array is missing — a legacy Consumption-only environment). Only
+  Dedicated profiles put a fixed charge on the environment, so an empty environment with `0` and no
+  bill line is reported as a **$0 tidy-up item**, not as waste. The ranker counts child apps from
+  the inventory to spot **empty environments**.
 - **Container App** (`microsoft.app/containerapps`) `environmentId` from
   `properties.environmentId` (fall back to `properties.managedEnvironmentId`) and `minReplicas` from
   `properties.template.scale.minReplicas`. An app with `minReplicas>=1` is **always-on** (bills even

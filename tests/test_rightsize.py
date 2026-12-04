@@ -190,6 +190,30 @@ def test_empty_aca_environment_flagged_idle():
     assert "resource-graph" in out[0]["sources"]
 
 
+def test_empty_consumption_only_aca_environment_is_zero_cost_tidy_up():
+    res = [{"resourceId": ACA_ENV, "type": "microsoft.app/managedenvironments",
+            "dedicatedWorkloadProfiles": 0}]
+    out = recommend(resources=res, costs={}, min_monthly_savings_usd=10)
+    assert out and out[0]["estMonthlySavingsUsd"] == 0.0
+    assert out[0]["tidyUpOnly"] is True
+    assert "tidy-up only" in out[0]["recommendedAction"]
+
+
+def test_empty_aca_environment_without_profile_info_keeps_unknown_savings():
+    res = [{"resourceId": ACA_ENV, "type": "microsoft.app/managedenvironments"}]
+    out = recommend(resources=res, costs={})
+    assert out and out[0]["estMonthlySavingsUsd"] is None
+    assert "tidyUpOnly" not in out[0]
+
+
+def test_empty_aca_environment_with_bill_row_keeps_cost():
+    res = [{"resourceId": ACA_ENV, "type": "microsoft.app/managedenvironments",
+            "dedicatedWorkloadProfiles": 0}]
+    out = recommend(resources=res, costs={ACA_ENV: 12.0})
+    assert out[0]["estMonthlySavingsUsd"] == 12.0
+    assert "tidyUpOnly" not in out[0]
+
+
 def test_aca_environment_with_untraffic_apps_flagged_idle():
     res = [
         {"resourceId": ACA_ENV, "type": "microsoft.app/managedenvironments"},

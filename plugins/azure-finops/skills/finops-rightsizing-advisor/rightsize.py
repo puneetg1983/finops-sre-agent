@@ -22,6 +22,7 @@ Input shapes (all keyed/looked-up by resourceId, matched case-insensitively):
             "powerState": "stopped",                          # vm: running|stopped|deallocated
             "diskState": "Unattached",                        # disk: Attached|Unattached
             "numberOfSites": 0,                                # serverfarm: hosted site count
+            "dedicatedWorkloadProfiles": 0,                   # managedenvironment: non-Consumption profiles
             "environmentId": "/subscriptions/.../managedEnvironments/env1",  # containerapp: parent ACA env
             "minReplicas": 1,                                  # containerapp: min replica count
             "readySessionInstances": 10,                       # sessionpool: pre-warmed (billed) sessions
@@ -100,6 +101,7 @@ class _Finding:
         self.current_monthly_usd = None
         self.est_monthly_savings_usd = None
         self.validated = None
+        self.tidy_up_only = False
         self.evidence = []
         self.sources = []
 
@@ -108,7 +110,7 @@ class _Finding:
             self.sources.append(source)
 
     def to_dict(self) -> dict:
-        return {
+        row = {
             "resourceId": self.resource_id,
             "resourceType": self.resource_type,
             "kind": self.kind,
@@ -120,6 +122,9 @@ class _Finding:
             "evidence": list(self.evidence),
             "sources": list(self.sources),
         }
+        if self.tidy_up_only:
+            row["tidyUpOnly"] = True
+        return row
 
 
 def _round(value):
@@ -227,6 +232,15 @@ def recommend_rightsizing(
         f.est_monthly_savings_usd = monthly  # idle => the whole line item is recoverable
         f.validated = validated
         f.evidence.append(evidence)
+        if rtype == _ACA_ENV_TYPE and monthly is None and _aca_env_has_no_fixed_charge(res):
+            # Only Dedicated workload profiles (and some add-ons, which would show on the bill)
+            # put a fixed charge on the environment. No profile and no bill line => it costs $0.
+            f.current_monthly_usd = 0.0
+            f.est_monthly_savings_usd = 0.0
+            f.tidy_up_only = True
+            f.recommended_action = action.rstrip(".") + " (tidy-up only; it has no ongoing charge)."
+            f.evidence.append("No Dedicated workload profile and no line on the bill, so the "
+                              "environment itself costs nothing while it is empty.")
         f.add_source("resource-graph")
         if from_activity:
             f.add_source("azure-monitor")
@@ -430,6 +444,15 @@ def _aca_env_idle(res, children, activity, min_sample_days):
     )
 
 
+def _aca_env_has_no_fixed_charge(res):
+    """True only when inventory explicitly reports zero Dedicated workload profiles.
+
+    A missing field means "unknown", so the saving stays unestimated rather than guessed as $0.
+    """
+    count = res.get("dedicatedWorkloadProfiles")
+    return count is not None and _as_int(count) == 0
+
+
 def _aca_sessionpool_idle(res, activity, min_sample_days):
     """Return (action, evidence, from_activity, validated) for an idle dynamic session pool, else None.
 
@@ -493,7 +516,7 @@ def _rank(findings, min_monthly_savings_usd):
     for f in findings:
         d = f.to_dict()
         savings = d["estMonthlySavingsUsd"]
-        if isinstance(savings, (int, float)) and savings < min_monthly_savings_usd:
+        if isinstance(savings, (int, float)) and savings < min_monthly_savings_usd and not d.get("tidyUpOnly"):
             continue  # quantified and too small to bother
         result.append(d)
 

@@ -221,7 +221,10 @@ def _rightsizing_findings(rows, owners):
         sources = ", ".join(str(item) for item in (row.get("sources") or [])) or "rightsizing analysis"
         evidence.append(f"Sources: {sources}.")
         confidence = "High" if validated is True else ("Low" if validated is False else "Medium")
-        if kind == "idle":
+        if kind == "idle" and row.get("tidyUpOnly"):
+            why = f"Tidy-up only: it costs nothing today, but unused resources add clutter. {evidence[0] if evidence else ''}".strip()
+            job = "orphan"
+        elif kind == "idle":
             why = f"It bills but does no work. {evidence[0] if evidence else ''}".strip()
             job = "orphan"
         else:
@@ -235,7 +238,7 @@ def _rightsizing_findings(rows, owners):
             "key": (job, resource), "job": job, "title": f"{_short(resource)}: {action_text}",
             "impact": savings if countable else None, "impactLabel": "monthly saving",
             "owner": owner, "ownerSource": owner_source, "confidence": confidence,
-            "why": why, "evidence": evidence,
+            "why": why, "evidence": evidence, "noCharge": bool(row.get("tidyUpOnly")) and savings == 0,
         })
     owner_queue = sorted(queue.values(), key=lambda item: (-item["savings"], item["owner"].casefold()))
     for bucket in owner_queue:
@@ -391,7 +394,8 @@ def build_briefing(inputs, *, generated_at, window):
     for item in findings:
         item["id"] = _id(*item.pop("key"))
     decisions = [item for item in findings if item["job"] not in {"waste", "agent-cost"}]
-    decisions.sort(key=lambda item: (-(item["impact"] or Decimal(-1)), _CONFIDENCE_ORDER[item["confidence"]],
+    decisions.sort(key=lambda item: (-(item["impact"] if item["impact"] is not None else Decimal(-1)),
+                                     _CONFIDENCE_ORDER[item["confidence"]],
                                      item["title"].casefold(), item["id"]))
     rollups = [item for item in findings if item["job"] in {"waste", "agent-cost"}]
 
@@ -427,7 +431,8 @@ def build_briefing(inputs, *, generated_at, window):
         metrics.append(agent_extra[0])
     for item in findings:
         item["jobLabel"] = _JOB_LABELS[item["job"]]
-        item["impactText"] = "No estimate" if item["impact"] is None else _models._money(item["impact"])
+        item["impactText"] = "No charge" if item.pop("noCharge", False) else \
+            ("No estimate" if item["impact"] is None else _models._money(item["impact"]))
         item["impact"] = None if item["impact"] is None else str(item["impact"])
     return {
         "generatedAt": generated_at, "window": list(window),

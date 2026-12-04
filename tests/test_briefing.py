@@ -66,6 +66,16 @@ def test_findings_explain_rank_and_assign_owner_without_actions():
     assert model == briefing.build_briefing(inputs(), generated_at=NOW, window=WINDOW)
 
 
+def test_zero_cost_tidy_up_shows_no_charge_not_no_estimate():
+    env = RG + "/providers/Microsoft.App/managedEnvironments/empty"
+    row = {"resourceId": env, "kind": "idle", "recommendedAction": "Delete empty environment (tidy-up only)",
+           "estMonthlySavingsUsd": 0.0, "validated": True, "tidyUpOnly": True}
+    model = briefing.build_briefing({"rightsizing": [row]}, generated_at=NOW, window=WINDOW)
+    item = next(f for f in model["findings"] if f["job"] == "orphan")
+    assert item["impactText"] == "No charge"
+    assert "Tidy-up only" in item["why"]
+
+
 def test_unmatched_spike_is_low_confidence_and_missing_checks_are_explicit():
     model = briefing.build_briefing(
         {"anomalies": inputs()["anomalies"], "change_events": [],

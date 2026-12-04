@@ -32,9 +32,16 @@ only; anomaly alerts and other standalone skills retain their managed-resource b
   and root scope with the permission explanation. Pass `--scope-mode everything
   --dashboard-scope <rootScope>` to both `discover` and `task-plan`. The root must match the agent's
   tenant, not another CLI context. Do not change the agent's managedResources.
-- **Selected subscriptions:** read the agent subscription's verified tenant ID, then obtain
-  `az account list --all -o json` through the Azure CLI read tool under the signed-in caller's
-  context (with explicit OBO read consent if needed). Save as `subscriptions.json`. Present only
+- **Selected subscriptions:** read the agent subscription's verified tenant ID, then run
+  `az account list --all -o json` with the Azure CLI read tool. This runs as the agent's managed
+  identity, so it lists only subscriptions where the agent already has at least Reader access;
+  it cannot list the signed-in user's subscriptions, and OBO does not help because the command
+  succeeds rather than being refused. Do not try to force or fake an OBO prompt to widen the list.
+  Before the multi-select, tell the user in plain words: "You can only pick subscriptions that
+  this agent can already read. To add another one, open this agent in the Azure portal, go to
+  **Settings > Managed resources**, add the subscription (this gives the agent Reader access),
+  or have an owner give the agent's managed identity the Reader role on it, then run setup
+  again." Save the output as `subscriptions.json`. Present only
   Enabled subscriptions in that tenant, showing names and IDs, in a multi-select input. Preselect
   the subscription **hosting the agent** (not an unrelated CLI default) if visible and Enabled;
   otherwise present no default and disclose why. Require explicit user confirmation even for
@@ -79,7 +86,7 @@ correlation unless supplied. Never ask for secrets.
    In Everything or Selected subscriptions mode, also pass `--tenant-id <verified agent subscription tenant ID>` to discover
    (not task-plan). It must match `identity.tenantId` when present and the selected root, so a
    wrong-tenant grant plan is rejected before any OBO write. Selected subscriptions additionally
-   requires `--subscriptions-json` with the caller-visible inventory saved above.
+   requires `--subscriptions-json` with the agent-visible inventory saved above.
 3. Managed mode with empty/malformed managedResources fails closed: ask the user to configure
    **Settings > Managed resources**, then re-run setup. Everything and Selected subscriptions can work without managedResources;
    in that case create only the dashboard task (`--only dashboard-report`) and disclose that
