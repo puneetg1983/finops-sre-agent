@@ -82,13 +82,12 @@ six recurring FinOps jobs:
 | Weekly waste review | Groups savings by owner, so each team sees only its own list. |
 | Fix tags for chargeback | Lists costly resources missing owner or cost-center tags and proposes values from the resource group or deployer. |
 | Clean up orphaned and idle resources | Shows unattached disks, idle resources and similar items, with evidence. |
-| Change a tier or size | Prepares the change as a pull request when a repository is configured, otherwise as an Azure change. |
+| Change a tier or size | Lists Advisor-backed tier and size changes with the saving and evidence. |
 | What did the agent cost? | Shows the agent's own monthly cost and the validated savings it found. |
 
-Each decision shows the money involved, why it happened, the evidence, the owner and up to three
-next actions. An action copies a ready-made prompt to paste into the agent chat. **Nothing is changed
-automatically**: every prompt that would change something asks the agent to show the exact change and
-wait for your approval. Each check also shows whether it ran, was not attempted, or could not run
+Each decision shows the money involved, why it happened, the evidence and the owner. A **Copy
+finding** button copies that one finding as plain text, so you can send it to its owner or paste it
+into the agent chat. The briefing only reports; **it never changes anything**. Each check also shows whether it ran, was not attempted, or could not run
 (for example, missing access), so an empty list never hides a check that failed. Savings without
 utilization data are shown but not counted as validated. Per-run agent cost appears only when that
 data is available.

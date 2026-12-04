@@ -11,7 +11,7 @@ approve missing read-only OBO grants > open **FinOps: Dashboard**.
 ## One report, not a report collection
 
 The daily **14:30 UTC** dashboard task renders 18 sections, beginning with a Decision briefing
-that ranks FinOps actions and includes evidence-backed, approval-gated next steps. It then shows
+that ranks FinOps findings with their cause, evidence and owner, each copyable as plain text. It then shows
 overview, resource explorer,
 ownership/allocation, billing/adjustments, budgets/forecasts, anomalies, rightsizing/waste,
 commitments, containers, AI, unit economics, sustainability, planning, governance/scorecards,

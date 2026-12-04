@@ -1,6 +1,6 @@
 ---
 name: finops-report-renderer
-description: Renders the consolidated FinOps dashboard with 18 sections (led by a Decision briefing of ranked, approval-gated next actions), keyboard-accessible tabs, local search, inline charts, source coverage and print/PDF. Also supports individual analysis adapters. Deterministic CSP-compliant static HTML; no Azure or connector calls.
+description: Renders the consolidated FinOps dashboard with 18 sections (led by a Decision briefing of ranked, copyable findings), keyboard-accessible tabs, local search, inline charts, source coverage and print/PDF. Also supports individual analysis adapters. Deterministic CSP-compliant static HTML; no Azure or connector calls.
 ---
 
 ## Purpose
