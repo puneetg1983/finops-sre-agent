@@ -210,8 +210,8 @@ all envelopes must come from already validated, scope-filtered source data.
 
 The setup-confirmed `subscriptions` mode is labeled **Selected subscriptions**. Its scope
 summary contains the exact selected subscription ARM IDs, and covers all resources inside
-those subscriptions, not just managed resources. Setup preselects the agent's hosting
-subscription for confirmation and supports multiple subscriptions in the same tenant.
+those subscriptions, not just managed resources. Setup lists the agent's hosting
+subscription first and supports multiple subscriptions in the same tenant.
 Runtime must verify the agent/connector's access to every selected subscription before
 collecting data; the caller's subscription picker is not proof of agent access.
 

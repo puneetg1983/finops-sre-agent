@@ -18,7 +18,7 @@ an explicit answer. Managed mode follows the agent's live managedResources, pres
 boundaries. Everything covers all resources in the agent's Azure tenant, including unmanaged ones,
 using the tenant root management group and fresh recursive subscription discovery.
 Selected subscriptions includes all resources in one or multiple explicitly confirmed Enabled
-subscriptions in the verified agent tenant. The hosting subscription is preselected when visible,
+subscriptions in the verified agent tenant. The hosting subscription is listed first,
 but still needs confirmation. Caller-visible choices do not establish agent or connector access;
 both are independently checked for every selection. Missing or incomplete access leaves setup
 pending without dropping subscriptions. This mode requests per-subscription cost grants, not

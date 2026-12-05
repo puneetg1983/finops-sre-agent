@@ -13,7 +13,7 @@ policy boundary even when the agent identity can read more.
 
 **Dashboard-only scope contract:** `finops-setup` MUST obtain an explicit **Managed resources**,
 **Everything**, or **Selected subscriptions** choice. Selected subscriptions allows one or multiple
-user-confirmed subscriptions, with the agent's hosting subscription preselected when selectable.
+user-confirmed subscriptions, with the agent's hosting subscription listed first when selectable.
 The consolidated dashboard task persists that choice in its prompt.
 Only that task may call `resolve_dashboard_scopes(managed_resources, policy,
 management_group_expansions=complete_descendants, tenant_id=current_agent_tenant_id)`.

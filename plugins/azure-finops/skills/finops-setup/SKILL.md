@@ -17,27 +17,33 @@ changes** on initial setup and any scope change. Only read identity/subscription
 the choices before that answer. Use the platform's user-input tool, not a rhetorical
 question or an inferred default:
 
-**How to word the question.** The question text is often shown as one plain paragraph without
-formatting, so keep it short and put the details in each choice. Do not put numbered notes,
-GUIDs, backticks, portal steps or caveats in the question text. Use exactly this question:
+**How the question tool works.** The SRE Agent `AskUserQuestion` tool takes a `header` (12
+characters at most), a `question`, and `options`, each with a `label` (1 to 5 words) and a
+`description`. The user picks **one** option or types free text. There is no multi-select and no
+help text. Everything is shown as **plain text**: markdown, backticks, bold, bullets and line
+breaks are not rendered, so never use them in the header, question, labels or descriptions.
+Keep the question to one short sentence and put the details in the option descriptions. Do not
+put numbered notes, GUIDs, portal steps or caveats in the question.
 
-> Which resources should the FinOps dashboard cover?
+Ask exactly this:
 
-Then give three choices. Each choice has a short title and one plain sentence (about 20 words or
-fewer). Use names, not GUIDs; shorten an unavoidable ID to its first 8 characters. Fill the
-`<…>` parts from what you read:
+- header: `Scope`
+- question: `Which resources should the FinOps dashboard cover?`
+- options (fill the `<…>` parts from what you read; each description is one plain sentence of
+  about 20 words or fewer):
 
-| Title | Description |
+| label | description |
 |---|---|
-| **Managed resources** | Only what this agent already manages (`<short list, e.g. "1 resource group: rg-app">`). No new permissions needed. |
-| **Selected subscriptions** | Every resource in the subscriptions you pick. You can pick from: `<readable subscription names>`. |
-| **Everything in the tenant** | Every subscription in `<tenant name or "this tenant">`, including future ones. Needs a tenant-wide read-only cost role, and dashboard viewers will see all of it. |
+| Managed resources | Only what this agent already manages (`<short list, e.g. "1 resource group: rg-app">`). No new permissions needed. |
+| Selected subscriptions | Every resource in the subscriptions you pick. You can pick from: `<readable subscription names>`. |
+| Everything in tenant | Every subscription in `<tenant name or "this tenant">`, including future ones. Needs a tenant-wide read-only cost role, and dashboard viewers will see all of it. |
 
-- If setup ran before, list the saved choice first and add "(current)" to its title. Otherwise
-  list Managed resources first. Do not add your own "recommended" or "not recommended" labels.
-- If the tenant is large or shared (for example a corporate tenant), you may add "Large shared
-  tenant." to the Everything description. Keep it to that one short sentence.
-- Say nothing in the question about adding subscriptions or anomaly alerts. Those notes come
+- Use names, not GUIDs. If an ID is unavoidable, shorten it to its first 8 characters.
+- If setup ran before, list the saved choice first and add " (current)" to its label. Otherwise
+  list Managed resources first. Do not add "(Recommended)" or "not recommended" labels.
+- If the tenant is large or shared (for example a corporate tenant), you may end the Everything
+  description with "Large shared tenant." Keep it to those three words.
+- Say nothing in this question about adding subscriptions or anomaly alerts. Those notes come
   later, at the step where they matter (see Selected subscriptions below and the final summary).
 
 Silence is not consent. This choice affects the dashboard only; anomaly alerts and other
@@ -58,21 +64,32 @@ summary, as: "Anomaly alerts still cover only managed resources."
   identity, so it lists only subscriptions where the agent already has at least Reader access;
   it cannot list the signed-in user's subscriptions, and OBO does not help because the command
   succeeds rather than being refused. Do not try to force or fake an OBO prompt to widen the list.
-  Save the output as `subscriptions.json`. Then ask a second, short question with a multi-select:
+  Save the output as `subscriptions.json`. Then ask a second question with the same tool. Use
+  only Enabled subscriptions in the agent's tenant. Offer more than one subscription only when
+  the agent can read more than one; if the question tool ever supports multi-select, use it
+  instead of the "All" option and typed names below.
 
-  > Which subscriptions should the dashboard include?
+  - header: `Subscription`
+  - question: `Which subscriptions should the dashboard cover?` When 3 or more are listed, add
+    ` To pick only some, type their names.`
+  - options, in this order:
+    - If the agent can read 2 or more: label `All <N> subscriptions`, description `Every
+      subscription this agent can read: <names, or the first 3 and "and N more">.`
+    - One option per subscription, up to 3. The label is the subscription name (shortened to 5
+      words if needed). The description is one short sentence: "Hosts this agent." for the
+      subscription hosting the agent (list it first), otherwise "ID starts with <first 8
+      characters>."
+    - Always last: label `Add another subscription`, description `Only subscriptions this agent
+      can read are listed. Add one in the Azure portal under the agent's Settings, Managed
+      resources, then run setup again.`
 
-  Each option is the subscription name with the first 8 characters of its ID, for example
-  "Private Test Sub PUNEETG (6b6db65f…)". Below the options (or as the tool's help text, if it has
-  one), add this one hint and nothing else: "Only subscriptions this agent can read are listed.
-  To add one, open the agent in the Azure portal, go to Settings > Managed resources, add it,
-  then run setup again." If the tool has no help text, post the hint as a separate chat message
-  just before the question, not inside it. Present only
-  Enabled subscriptions in that tenant in the multi-select input. Preselect
-  the subscription **hosting the agent** (not an unrelated CLI default) if visible and Enabled;
-  otherwise present no default and disclose why. Require explicit user confirmation even for
-  the preselection; allow one or multiple selections. If no multi-select tool exists, ask for a
-  confirmed list of displayed IDs. No empty, malformed, disabled or out-of-tenant selection.
+  With only 1 readable subscription the user sees that subscription and Add another
+  subscription, nothing else. If more than 3 are readable, list the hosting subscription and
+  the next 2 by name and post the full list of names as a short plain chat message just before
+  asking. If the user picks Add another subscription, stop setup and repeat that description as
+  the next step; do not save a scope. Match typed names to readable subscriptions and read the
+  final list back for a yes or no confirmation. No empty, unknown, disabled or out-of-tenant
+  selection.
   Explain that this includes all resources, including unmanaged resources, in exactly those
   subscriptions, not the whole tenant or future subscriptions. Pass `--scope-mode subscriptions`
   and repeat `--dashboard-scope /subscriptions/<guid>` for every confirmed subscription to
