@@ -17,19 +17,40 @@ changes** on initial setup and any scope change. Only read identity/subscription
 the choices before that answer. Use the platform's user-input tool, not a rhetorical
 question or an inferred default:
 
-> Should the FinOps dashboard cover Managed resources, Everything in this Azure tenant, or Selected subscriptions (one or multiple)?
+**How to word the question.** The question text is often shown as one plain paragraph without
+formatting, so keep it short and put the details in each choice. Do not put numbered notes,
+GUIDs, backticks, portal steps or caveats in the question text. Use exactly this question:
 
-Choices: **Managed resources**, **Everything**, and **Selected subscriptions**. Explain that Everything includes unmanaged
-resources in the agent's tenant, requires a tenant-wide read-only cost grant, and broadens the
-contents visible to dashboard viewers. Silence is not consent. This choice affects the dashboard
-only; anomaly alerts and other standalone skills retain their managed-resource boundary.
+> Which resources should the FinOps dashboard cover?
+
+Then give three choices. Each choice has a short title and one plain sentence (about 20 words or
+fewer). Use names, not GUIDs; shorten an unavoidable ID to its first 8 characters. Fill the
+`<…>` parts from what you read:
+
+| Title | Description |
+|---|---|
+| **Managed resources** | Only what this agent already manages (`<short list, e.g. "1 resource group: rg-app">`). No new permissions needed. |
+| **Selected subscriptions** | Every resource in the subscriptions you pick. You can pick from: `<readable subscription names>`. |
+| **Everything in the tenant** | Every subscription in `<tenant name or "this tenant">`, including future ones. Needs a tenant-wide read-only cost role, and dashboard viewers will see all of it. |
+
+- If setup ran before, list the saved choice first and add "(current)" to its title. Otherwise
+  list Managed resources first. Do not add your own "recommended" or "not recommended" labels.
+- If the tenant is large or shared (for example a corporate tenant), you may add "Large shared
+  tenant." to the Everything description. Keep it to that one short sentence.
+- Say nothing in the question about adding subscriptions or anomaly alerts. Those notes come
+  later, at the step where they matter (see Selected subscriptions below and the final summary).
+
+Silence is not consent. This choice affects the dashboard only; anomaly alerts and other
+standalone skills keep their managed-resource boundary. Say this once, in the final setup
+summary, as: "Anomaly alerts still cover only managed resources."
 
 - **Managed resources:** use `--scope-mode managed`. Read live managedResources every run; never
   widen a resource-group boundary to its containing subscription for analysis.
 - **Everything:** read the agent subscription's tenant ID using the Azure CLI read tool. The scope
   is `/providers/Microsoft.Management/managementGroups/<tenantId>` (the tenant root management
-  group), not `az account list` or whichever subscriptions are visible. Display the exact tenant
-  and root scope with the permission explanation. Pass `--scope-mode everything
+  group), not `az account list` or whichever subscriptions are visible. After the user picks
+  Everything (not in the first question), show the exact tenant and root scope with the
+  permission explanation in Step 2. Pass `--scope-mode everything
   --dashboard-scope <rootScope>` to both `discover` and `task-plan`. The root must match the agent's
   tenant, not another CLI context. Do not change the agent's managedResources.
 - **Selected subscriptions:** read the agent subscription's verified tenant ID, then run
@@ -37,12 +58,17 @@ only; anomaly alerts and other standalone skills retain their managed-resource b
   identity, so it lists only subscriptions where the agent already has at least Reader access;
   it cannot list the signed-in user's subscriptions, and OBO does not help because the command
   succeeds rather than being refused. Do not try to force or fake an OBO prompt to widen the list.
-  Before the multi-select, tell the user in plain words: "You can only pick subscriptions that
-  this agent can already read. To add another one, open this agent in the Azure portal, go to
-  **Settings > Managed resources**, add the subscription (this gives the agent Reader access),
-  or have an owner give the agent's managed identity the Reader role on it, then run setup
-  again." Save the output as `subscriptions.json`. Present only
-  Enabled subscriptions in that tenant, showing names and IDs, in a multi-select input. Preselect
+  Save the output as `subscriptions.json`. Then ask a second, short question with a multi-select:
+
+  > Which subscriptions should the dashboard include?
+
+  Each option is the subscription name with the first 8 characters of its ID, for example
+  "Private Test Sub PUNEETG (6b6db65f…)". Below the options (or as the tool's help text, if it has
+  one), add this one hint and nothing else: "Only subscriptions this agent can read are listed.
+  To add one, open the agent in the Azure portal, go to Settings > Managed resources, add it,
+  then run setup again." If the tool has no help text, post the hint as a separate chat message
+  just before the question, not inside it. Present only
+  Enabled subscriptions in that tenant in the multi-select input. Preselect
   the subscription **hosting the agent** (not an unrelated CLI default) if visible and Enabled;
   otherwise present no default and disclose why. Require explicit user confirmation even for
   the preselection; allow one or multiple selections. If no multi-select tool exists, ask for a
@@ -208,7 +234,8 @@ Summarize identity, **chosen dashboard scope and exact boundary**, OBO grants ma
 connector identity/status, created/updated/retired task counts, saved dashboard ID/version, last
 refresh time, and partial/unavailable sections with remediation. Link/open the one report under
 **Operations Hub > Live Reports > FinOps: Dashboard**. Do not say "all aspects implemented" when
-sources or integrations are missing.
+sources or integrations are missing. If the dashboard scope is not Managed resources, add one line:
+"Anomaly alerts still cover only managed resources."
 
 Mention email/GitHub opt-ins once. Do not email cost details to an inferred recipient. Do not claim
 client-side filters restrict access: every report viewer can inspect the whole saved snapshot.

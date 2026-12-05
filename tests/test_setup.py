@@ -302,7 +302,9 @@ def test_every_skill_has_frontmatter_matching_folder():
 def test_setup_skill_contract():
     text = (SETUP_DIR / "SKILL.md").read_text()
     assert "MUST ask the end user" in text
-    assert "**Managed resources**, **Everything**, and **Selected subscriptions**" in text
+    assert "Which resources should the FinOps dashboard cover?" in text
+    for choice in ("| **Managed resources** |", "| **Selected subscriptions** |", "| **Everything in the tenant** |"):
+        assert choice in text
     assert "on behalf of the user (OBO)" in text
     assert "Never use the terminal for `az`" in text
     update = (PLUGIN / "skills" / "finops-update" / "SKILL.md").read_text()
