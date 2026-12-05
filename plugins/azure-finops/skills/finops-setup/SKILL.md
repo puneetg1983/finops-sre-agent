@@ -25,6 +25,14 @@ breaks are not rendered, so never use them in the header, question, labels or de
 Keep the question to one short sentence and put the details in the option descriptions. Do not
 put numbered notes, GUIDs, portal steps or caveats in the question.
 
+**Before asking**, read the agent subscription's verified tenant ID, then run
+`az account list --all -o json` with the Azure CLI read tool and save the output as
+`subscriptions.json`. This runs as the agent's managed identity, so it lists only subscriptions
+where the agent already has at least Reader access; it cannot list the signed-in user's
+subscriptions, and OBO does not help because the command succeeds rather than being refused. Do
+not try to force or fake an OBO prompt to widen the list. Keep only Enabled subscriptions in the
+agent's tenant; call their count N.
+
 Ask exactly this:
 
 - header: `Scope`
@@ -38,6 +46,10 @@ Ask exactly this:
 | Selected subscriptions | Every resource in the subscriptions you pick. You can pick from: `<readable subscription names>`. |
 | Everything in tenant | Every subscription in `<tenant name or "this tenant">`, including future ones. Needs a tenant-wide read-only cost role, and dashboard viewers will see all of it. |
 
+- The middle option depends on N. If N is 1, use label `Whole subscription` and description
+  `Every resource in <name>, the only subscription this agent can read.` If N is 2 or more, use
+  the Selected subscriptions row above, listing up to 3 names and then "and <N-3> more". If N is
+  0, leave the option out.
 - Use names, not GUIDs. If an ID is unavoidable, shorten it to its first 8 characters.
 - If setup ran before, list the saved choice first and add " (current)" to its label. Otherwise
   list Managed resources first. Do not add "(Recommended)" or "not recommended" labels.
@@ -59,37 +71,57 @@ summary, as: "Anomaly alerts still cover only managed resources."
   permission explanation in Step 2. Pass `--scope-mode everything
   --dashboard-scope <rootScope>` to both `discover` and `task-plan`. The root must match the agent's
   tenant, not another CLI context. Do not change the agent's managedResources.
-- **Selected subscriptions:** read the agent subscription's verified tenant ID, then run
-  `az account list --all -o json` with the Azure CLI read tool. This runs as the agent's managed
-  identity, so it lists only subscriptions where the agent already has at least Reader access;
-  it cannot list the signed-in user's subscriptions, and OBO does not help because the command
-  succeeds rather than being refused. Do not try to force or fake an OBO prompt to widen the list.
-  Save the output as `subscriptions.json`. Then ask a second question with the same tool. Use
-  only Enabled subscriptions in the agent's tenant. Offer more than one subscription only when
-  the agent can read more than one; if the question tool ever supports multi-select, use it
-  instead of the "All" option and typed names below.
+- **Selected subscriptions** (or **Whole subscription**): use the N subscriptions read before
+  the first question. Never add placeholder options such as "Other" or "Add another
+  subscription"; the question tool forbids them, and the free-text box already covers typing.
+  If the question tool ever supports multi-select, use it instead of the typed names below.
 
-  - header: `Subscription`
-  - question: `Which subscriptions should the dashboard cover?` When 3 or more are listed, add
-    ` To pick only some, type their names.`
-  - options, in this order:
-    - If the agent can read 2 or more: label `All <N> subscriptions`, description `Every
-      subscription this agent can read: <names, or the first 3 and "and N more">.`
-    - One option per subscription, up to 3. The label is the subscription name (shortened to 5
-      words if needed). The description is one short sentence: "Hosts this agent." for the
-      subscription hosting the agent (list it first), otherwise "ID starts with <first 8
-      characters>."
-    - Always last: label `Add another subscription`, description `Only subscriptions this agent
-      can read are listed. Add one in the Azure portal under the agent's Settings, Managed
-      resources, then run setup again.`
+  - **N is 1:** do not ask a second question. The pick in the first question already chose that
+    subscription.
+  - **N is 2 to 5:** ask with the same tool:
+    - header: `Subscription`
+    - question: `Which subscriptions should the dashboard cover? To pick several, type their
+      names separated by commas.`
+    - options: first, label `All <N> subscriptions`, description `Every subscription this agent
+      can read.` Then one option per subscription. The label is the subscription name
+      (shortened to 5 words if needed). The description is one short sentence: "Hosts this
+      agent." for the subscription hosting the agent (list it first), otherwise "ID starts with
+      <first 8 characters>."
+  - **N is 6 to 20:** post the readable subscriptions as a short numbered chat message
+    (name and first 8 characters of the ID), then ask with the same tool:
+    - header: `Subscription`
+    - question: `Which subscriptions should the dashboard cover? Type their names or numbers
+      from the list above, separated by commas.`
+    - options: only label `All <N> subscriptions`, description `Every subscription this agent
+      can read.`
+  - **N is more than 20:** do not post the full list. Search instead, with the same tool:
+    - header: `Subscription`
+    - question: `This agent can read <N> subscriptions. Type part of a name or ID to search.
+      To pick several, separate them with commas.`
+    - options: only label `All <N> subscriptions`, description `Every subscription this agent
+      can read.`
+    Match each typed term against names and IDs without regard to case. A term with exactly one
+    match is picked. For a term with 2 or more matches, ask again with header `Subscription`,
+    question `Which subscription did you mean by "<term>"?`, and one option per match (up to 5,
+    same label and description rules as above; ask the user to type more of the name if there
+    are more than 5). For a term with no match, say so in one sentence and ask the search
+    question again. Then confirm as below.
 
-  With only 1 readable subscription the user sees that subscription and Add another
-  subscription, nothing else. If more than 3 are readable, list the hosting subscription and
-  the next 2 by name and post the full list of names as a short plain chat message just before
-  asking. If the user picks Add another subscription, stop setup and repeat that description as
-  the next step; do not save a scope. Match typed names to readable subscriptions and read the
-  final list back for a yes or no confirmation. No empty, unknown, disabled or out-of-tenant
-  selection.
+  A click on one option needs no confirmation (except the warning for more than 20 below). When the user typed names, numbers or search
+  terms, match them to readable subscriptions and confirm with the same tool: header `Confirm`,
+  question `The dashboard will cover every resource in <names>. Is that right?`, options `Yes`
+  (`Save these subscriptions and continue setup.`) and `No` (`Ask me again.`). When more than 5
+  are picked, name the first 3 and then "and <count-3> more" in the question. On No, or if
+  anything typed does not match, ask the subscription question again. No empty, unknown,
+  disabled or out-of-tenant selection.
+
+  **More than 20 picked** (including `All <N> subscriptions`): every dashboard refresh runs
+  separate cost queries for each subscription, so it will be slow and may be throttled. Instead
+  of the Confirm question above, ask with the same tool: header `Confirm`, question `<count>
+  subscriptions is a lot. Each dashboard refresh will be slow and Azure may throttle it, so some
+  sections can show partial data. Continue?`, options `Yes, continue` (`Save all <count>
+  subscriptions and continue setup.`) and `Pick fewer` (`Ask me again.`). On Pick fewer, ask
+  the subscription question again.
   Explain that this includes all resources, including unmanaged resources, in exactly those
   subscriptions, not the whole tenant or future subscriptions. Pass `--scope-mode subscriptions`
   and repeat `--dashboard-scope /subscriptions/<guid>` for every confirmed subscription to
@@ -252,7 +284,9 @@ connector identity/status, created/updated/retired task counts, saved dashboard 
 refresh time, and partial/unavailable sections with remediation. Link/open the one report under
 **Operations Hub > Live Reports > FinOps: Dashboard**. Do not say "all aspects implemented" when
 sources or integrations are missing. If the dashboard scope is not Managed resources, add one line:
-"Anomaly alerts still cover only managed resources."
+"Anomaly alerts still cover only managed resources." If the scope is Selected subscriptions or
+Whole subscription, also add: "To include another subscription later, give this agent Reader on it
+(Settings, Managed resources), then run setup again."
 
 Mention email/GitHub opt-ins once. Do not email cost details to an inferred recipient. Do not claim
 client-side filters restrict access: every report viewer can inspect the whole saved snapshot.

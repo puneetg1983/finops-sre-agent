@@ -19,8 +19,8 @@ replaced by the in-chat `finops-setup` skill.
    **OAuth** with scope `api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`, sign in, and select only
    its read tools. See [plugins/azure-finops/README.md](plugins/azure-finops/README.md#arm-mcp-connector).
 4. In chat: **"Set up FinOps for me"**. Choose **Managed resources**, **Everything**, or
-   **Selected subscriptions** (one or multiple; the agent's hosting subscription is preselected,
-   but requires confirmation), then approve any required OBO permission prompt.
+   **Selected subscriptions** (one or multiple, from the subscriptions the agent can read; with
+   only one, no second question is asked), then approve any required OBO permission prompt.
 
 With your approval, setup grants missing read-only cost roles on your behalf and builds **one
 consolidated FinOps dashboard**. One task refreshes it daily; a separate managed-resource anomaly

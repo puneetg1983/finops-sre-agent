@@ -305,6 +305,10 @@ def test_setup_skill_contract():
     assert "Which resources should the FinOps dashboard cover?" in text
     for choice in ("| Managed resources |", "| Selected subscriptions |", "| Everything in tenant |"):
         assert choice in text
+    assert "**N is 1:** do not ask a second question" in text
+    assert 'Never add placeholder options such as "Other"' in text
+    assert "**N is more than 20:** do not post the full list. Search instead" in text
+    assert "**More than 20 picked**" in text
     assert "on behalf of the user (OBO)" in text
     assert "Never use the terminal for `az`" in text
     update = (PLUGIN / "skills" / "finops-update" / "SKILL.md").read_text()

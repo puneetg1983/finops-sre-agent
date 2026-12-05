@@ -39,7 +39,7 @@ the set of subscriptions visible to a user.
 |---|---|---|
 | Managed resources | Agent managedResources, fetched live every run; exact RG boundaries retained | Cost Management Reader on managed subscriptions/MGs (containing subscription for UsageDetails transport) |
 | Everything | Agent tenant root MG, verified against the agent tenant, recursively expanded each run | Cost Management Reader on the root, inherited by existing and future subscriptions |
-| Selected subscriptions | All resources in one or multiple explicitly confirmed Enabled subscriptions in the agent tenant; host subscription preselected when selectable | Cost Management Reader on each selected subscription, plus separate managed-resource anomaly scopes as needed |
+| Selected subscriptions | All resources in one or multiple explicitly confirmed Enabled subscriptions in the agent tenant; host subscription listed first; picked automatically when it is the only readable one | Cost Management Reader on each selected subscription, plus separate managed-resource anomaly scopes as needed |
 
 All modes need Reader on the agent itself. All grants are explicit **OBO** Azure CLI write calls;
 the agent never gets role-assignment privileges. A reviewable exact-principal fallback script is
