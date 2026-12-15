@@ -1,7 +1,6 @@
 """Deterministic CSP-compliant static HTML renderer for FinOps reports."""
 
 import functools
-import hashlib
 import html
 import json
 import math
@@ -1724,7 +1723,12 @@ def _dashboard(model, intro=""):
 
 @functools.lru_cache(maxsize=1)
 def _plugin_build():
-    """Installed plugin version and file fingerprint (same algorithm as finops-setup)."""
+    """Installed plugin version.
+
+    Only the version is shown: scheduled runs copy this renderer into a scratch folder next
+    to their own scripts, so a fingerprint of the surrounding files would not identify the
+    plugin build.
+    """
     # SRE Agent installs only the skills folders, without plugin.json; fall back to the
     # PLUGIN_VERSION file shipped in this skill (kept equal to plugin.json by the tests).
     here = Path(__file__).resolve().parent
@@ -1736,29 +1740,13 @@ def _plugin_build():
             version = (here / "PLUGIN_VERSION").read_text(encoding="utf-8").strip()
         except OSError:
             version = None
-    digest = hashlib.sha256()
-    skills_root = here.parent
-    for path in sorted(skills_root.rglob("*")):
-        relative_path = path.relative_to(skills_root)
-        if (not path.is_file() or "__pycache__" in relative_path.parts or path.suffix == ".pyc"
-                or any(part.startswith(".") for part in relative_path.parts)):
-            continue
-        relative = relative_path.as_posix().encode()
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        content = path.read_bytes()
-        digest.update(len(content).to_bytes(8, "big"))
-        digest.update(content)
-    return {"version": str(version or "unknown"), "revision": digest.hexdigest()}
+    return {"version": str(version or "unknown")}
 
 
 def _refresh_card(refreshed_at, build):
-    revision = build.get("revision") or ""
     build_html = (
-        f'<small class="build-info" title="Plugin file fingerprint {_escape(revision)}">'
-        f'Azure FinOps plugin v{_escape(build.get("version") or "unknown")}'
-        + (f' · build <code>{_escape(revision[:7])}</code>' if revision else "")
-        + '</small>'
+        f'<small class="build-info">'
+        f'Azure FinOps plugin v{_escape(build.get("version") or "unknown")}</small>'
     )
     return (
         f'<div class="refresh-card">{_icon("clock")}<div><span>Last refreshed</span>'

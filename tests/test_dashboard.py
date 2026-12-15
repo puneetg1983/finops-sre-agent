@@ -3,6 +3,7 @@
 import copy
 import importlib.util
 import re
+import shutil
 import xml.etree.ElementTree as ET
 from datetime import date, timedelta
 from decimal import Decimal
@@ -816,6 +817,17 @@ def test_everything_requires_matching_tenant_and_complete_recursive_hierarchy():
 def test_header_shows_installed_plugin_build():
     setup = load("dashboard_setup", SKILLS / "finops-setup" / "setup.py")
     output = renderer.render_report(build())
-    revision = setup._plugin_revision()
-    assert f"Azure FinOps plugin v{setup._plugin_version()} · build <code>{revision[:7]}</code>" in output
-    assert f'title="Plugin file fingerprint {revision}"' in output
+    assert f'<small class="build-info">Azure FinOps plugin v{setup._plugin_version()}</small>' in output
+    assert "Plugin file fingerprint" not in output
+
+
+def test_header_version_does_not_depend_on_neighbouring_files(tmp_path):
+    # Scheduled runs copy the renderer into a scratch folder next to their own scripts.
+    scratch = tmp_path / "finops-dash-r17"
+    shutil.copytree(SKILLS / "finops-report-renderer", scratch / "finops-report-renderer",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    model = build()
+    baseline = renderer.render_report(model)
+    (scratch / "stage1.py").write_text("print('scratch')")
+    copied = load("scratch_render", scratch / "finops-report-renderer" / "render.py")
+    assert copied.render_report(model) == baseline

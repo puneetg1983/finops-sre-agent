@@ -317,7 +317,6 @@ def test_version_is_found_when_agent_installs_only_the_skills_folders(tmp_path):
     assert copied_render._plugin_build()["version"] == version
     # The live copy (with the platform marker) matches the marketplace copy of the same commit.
     assert copied_setup._plugin_revision() == marketplace_revision
-    assert copied_render._plugin_build()["revision"] == marketplace_revision
 
 def test_every_skill_has_frontmatter_matching_folder():
     skills = sorted(p for p in (PLUGIN / "skills").iterdir() if p.is_dir())
