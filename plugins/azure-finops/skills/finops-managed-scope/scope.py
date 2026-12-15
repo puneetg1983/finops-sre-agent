@@ -415,6 +415,11 @@ def _normalise_for_fingerprint(value, key=""):
         return str(value)
     if isinstance(value, str) and key.casefold() in {
         "id",
+        "name",
+        "usagedetailid",
+        "usagerecordid",
+        "chargeid",
+        "billingrecordid",
         "instanceid",
         "instancename",
         "resourceid",
@@ -428,14 +433,9 @@ def _normalise_for_fingerprint(value, key=""):
 
 
 def _row_identity(row):
-    explicit = _ci_get(
-        row, "usageDetailId", "usageRecordId", "chargeId", "billingRecordId"
-    )
-    if not explicit:
-        top_level = {str(key).casefold(): value for key, value in row.items()}
-        explicit = top_level.get("id")
-    if explicit:
-        return "id:" + str(explicit).strip().casefold()
+    # UsageDetails ids/names are not unique per usage row: Azure can return several rows
+    # with the same id that differ in date, meter, quantity or cost. Only a row that matches
+    # in every field (ids compared case-insensitively) is a true duplicate.
     payload = json.dumps(
         _normalise_for_fingerprint(row),
         sort_keys=True,

@@ -16,8 +16,10 @@ replaced by the in-chat `finops-setup` skill.
    or install from the official marketplace once it is published there.
 2. Open **azure-finops** → **Install**.
 3. On the plugin page, under **Connectors**, select **Configure** for `azure-resource-manager`; choose
-   **OAuth** with scope `api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`, sign in, and select only
-   its read tools. See [plugins/azure-finops/README.md](plugins/azure-finops/README.md#arm-mcp-connector).
+   **Managed identity** (the agent's identity) and replace the default token scope with
+   `api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`, then select only its read tools.
+   (OAuth does not work: the ARM MCP server does not support dynamic client registration.)
+   See [plugins/azure-finops/README.md](plugins/azure-finops/README.md#arm-mcp-connector).
 4. In chat: **"Set up FinOps for me"**. Choose **Managed resources**, **Everything**, or
    **Selected subscriptions** (one or multiple, from the subscriptions the agent can read; with
    only one, no second question is asked), then approve any required OBO permission prompt.
@@ -119,6 +121,9 @@ For details on data sources, limitations and the dashboard contract, see
 ```
 .github/plugin/marketplace.json     marketplace manifest
 plugins/azure-finops/plugin.json    plugin manifest  { "skills": ["skills/"] }
+                                    (when bumping "version", also update the PLUGIN_VERSION files in
+                                    finops-setup and finops-report-renderer: SRE Agent installs only
+                                    the skills folders, so the dashboard reads the version from there)
 plugins/azure-finops/.mcp.json      ARM MCP server requirement (connector configured by the user)
 plugins/azure-finops/skills/        12 skills (setup + update + 10 analysis skills)
 tests/                              offline pytest suite

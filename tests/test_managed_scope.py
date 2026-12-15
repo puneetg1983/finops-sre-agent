@@ -494,6 +494,16 @@ def test_duplicate_rows_without_ids_use_stable_semantic_fingerprint():
     assert result["total_cost"] == Decimal("1.25")
 
 
+def test_rows_sharing_an_id_but_differing_in_content_are_both_kept():
+    rows = [
+        _row("0.40", id="usage-1", instanceName=VM_A, date="2026-12-01"),
+        _row("0.55", id="usage-1", instanceName=VM_A, date="2026-12-02"),
+    ]
+    result = scope.filter_usage_details(rows, [RG_A])
+    assert result["duplicate_count"] == 0
+    assert result["included_cost"] == Decimal("0.95")
+
+
 def test_exact_decimal_coverage_reconciles_included_excluded_unattributed():
     rows = [
         _row("0.1", instanceName=VM_A),

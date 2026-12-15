@@ -9,7 +9,6 @@ from decimal import Decimal
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
-_PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 _spec = spec_from_file_location("finops_renderer_models", Path(__file__).with_name("models.py"))
 _models = module_from_spec(_spec)
 _spec.loader.exec_module(_models)
@@ -1726,15 +1725,22 @@ def _dashboard(model, intro=""):
 @functools.lru_cache(maxsize=1)
 def _plugin_build():
     """Installed plugin version and file fingerprint (same algorithm as finops-setup)."""
+    # SRE Agent installs only the skills folders, without plugin.json; fall back to the
+    # PLUGIN_VERSION file shipped in this skill (kept equal to plugin.json by the tests).
+    here = Path(__file__).resolve().parent
+    root = next((folder for folder in here.parents if (folder / "plugin.json").is_file()), here.parent)
     try:
-        version = json.loads((_PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8")).get("version")
+        version = json.loads((root / "plugin.json").read_text(encoding="utf-8-sig")).get("version")
     except (OSError, ValueError):
-        version = None
+        try:
+            version = (here / "PLUGIN_VERSION").read_text(encoding="utf-8").strip()
+        except OSError:
+            version = None
     digest = hashlib.sha256()
-    for path in sorted(_PLUGIN_ROOT.rglob("*")):
+    for path in sorted(root.rglob("*")):
         if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
             continue
-        relative = path.relative_to(_PLUGIN_ROOT).as_posix().encode()
+        relative = path.relative_to(root).as_posix().encode()
         digest.update(len(relative).to_bytes(4, "big"))
         digest.update(relative)
         content = path.read_bytes()

@@ -147,8 +147,9 @@ correlation unless supplied. Never ask for secrets.
   that may silently retry as the user. Scheduled reads need the agent identity's own access.
 - `SKILL_DIR` is this skill's sandbox path. `setup.py` is offline and makes no service calls.
   Keep working files in `tmp/finops-setup/`.
-- The ARM MCP connector has a separate signed-in identity. OBO grants to the agent do not grant
-  that connector user access; check and disclose both.
+- The ARM MCP connector runs as the identity configured on it. Configured as documented (managed
+  identity = the agent's identity), the agent's role grants also cover it. If it is configured
+  with a different identity, OBO grants to the agent do not cover it; check and disclose both.
 
 ## Step 1: Discover
 
@@ -218,13 +219,20 @@ subscription/RG. For Selected subscriptions, probe **every** confirmed subscript
 and verify the agent's cost-read assignments on every selected scope as well. If the connector
 is missing, verify the disclosed UsageDetails fallback on every selection under the agent identity.
 Missing, denied or incomplete access on any selection leaves setup pending: no immediate build,
-no success claim and no silently reduced selection. Authentication errors mean sign-in expired; authorization errors mean the connector
-user lacks cost access, not that the agent's OBO role grant failed.
+no success claim and no silently reduced selection. Authentication errors mean the connector's
+token is rejected (wrong authentication type or token scope); authorization errors mean the
+connector identity lacks cost access. HTTP 5xx / "An unexpected error occurred" responses are
+ARM MCP server errors, not access problems: retry twice, then verify the UsageDetails fallback
+instead and tell the user (with the correlation ID) that the dashboard will use it until the
+server recovers.
 
-Configure through **Plugins > azure-finops > Connectors > Configure**, **OAuth** with scope
-`api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`. Select only read tools (`query_costs`,
-`forecast_costs`, `list_budgets`, `get_budget`, `list_dimensions`, `list_alerts`, and supported
-read-only benefit/container tools listed by finops-managed-scope). Deselect write tools.
+Configure through **Plugins > azure-finops > Connectors > Configure**: authentication
+**Managed identity** (the agent's identity), and replace the default token scope with
+`api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`. OAuth fails because the server does not
+support dynamic client registration. Select only read tools (`query_costs`, `forecast_costs`,
+`list_budgets`, `get_budget`, `list_dimensions`, `list_alerts`, `get_resource`,
+`get_retail_prices`, and supported read-only benefit/container tools listed by
+finops-managed-scope). Deselect write tools.
 
 Everything uses fresh root descendants every run, with cost queries at descendant subscription
 scope to avoid management-group billing-agreement query restrictions. Connector access must cover

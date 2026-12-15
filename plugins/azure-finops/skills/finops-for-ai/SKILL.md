@@ -31,7 +31,7 @@ resource `kind`.
 
 ## Required access
 
-- The **ARM MCP connector** with its read-only `*_query_costs` tool; its signed-in user needs **Cost
+- The **ARM MCP connector** with its read-only `*_query_costs` tool; its connector identity (normally the agent's managed identity) needs **Cost
   Management Reader** on the managed scopes. The agent identity needs Cost Management Reader only for
   the UsageDetails fallback, and **Reader** for the optional Resource Graph `kind` lookup.
 - Read-only `az` (`RunAzCliReadCommands`) and sandbox Python: use `ExecutePythonCode` when

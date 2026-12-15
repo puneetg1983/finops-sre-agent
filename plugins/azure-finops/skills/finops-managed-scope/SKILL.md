@@ -136,17 +136,30 @@ name ends in `_query_costs`; do not depend on the connector name.
 **Availability check (every run).** If no `*_query_costs` tool is available, or a call
 fails with an authentication/consent error, do not silently switch sources:
 
-- Interactive: tell the user ARM MCP is not configured or its sign-in expired, give the
+- Interactive: tell the user ARM MCP is not configured or its token is rejected, give the
   setup path (**Plugins → azure-finops → Connectors → Configure**, authentication
-  **OAuth**, scope `api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`), then continue
-  with the section 5 fallback only if they agree.
+  **Managed identity** with the agent's identity, Azure AD token scope
+  `api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`), then continue with the section 5
+  fallback only if they agree.
 - Scheduled: use the section 5 fallback and add the warning
   `ARM MCP query_costs unavailable; used Consumption UsageDetails fallback` to every output.
 
+**Server errors.** `query_costs` and `forecast_costs` sometimes fail on the server side with
+HTTP 5xx or the generic `An unexpected error occurred ... correlation ID` message, even for
+valid arguments. Retry the identical arguments twice (wait 10 s, then 30 s); do not change the
+metric or shape to "fix" it. If the third attempt still fails, treat ARM MCP cost queries as
+unavailable for the rest of this run and use the section 5 fallback for all remaining cost
+data. Keep results that already succeeded. This applies to interactive and scheduled runs
+alike: do not wait for the user, but add the warning
+`ARM MCP query_costs failed with a server error (correlation ID <id>); used Consumption
+UsageDetails fallback` to every output. A failed `forecast_costs` alone does not need the
+fallback: mark the forecast unavailable instead.
+
 Only ARM MCP **read** tools may be called: `query_costs`, `forecast_costs`,
 `list_budgets`, `get_budget`, `list_dimensions`, `list_alerts`, `query_aks_costs`,
-`get_retail_prices`, `list_benefit_utilization`, `get_benefit_recommendations`, and
-`list_reservation_transactions`. Never call `create_budget`, `create_or_update_resource`,
+`get_retail_prices`, `list_benefit_utilization`, `get_benefit_recommendations`,
+`list_reservation_transactions`, and `get_resource` (a read-only ARM GET, used for the
+section 5 UsageDetails fallback). Never call `create_budget`, `create_or_update_resource`,
 `create_or_update_resource_group`, `create_deployment`, `cancel_deployment`,
 `whatif_deployment`, `execute_resource_action`, or `start_pricesheet_download`.
 
@@ -228,8 +241,9 @@ RG scope when not grouped), `subscriptionId`, `serviceName`, `meterCategory`,
 `meterSubCategory`, `meterName`, `resourceType`, `resourceLocation`, and `chargeType`.
 `query_costs` cannot group by tag; join resource IDs to Resource Graph tags when needed.
 Pass `coverage["included_rows"]` to analysis helpers and `coverage["scope_coverage"]` to
-report models. ARM MCP reads run as the user who signed in to the connector; that user's
-Azure RBAC and Cost Management access still bound the result.
+report models. ARM MCP reads run as the identity configured on the connector (the agent's
+managed identity when set up as documented); that identity's Azure RBAC and Cost Management
+access still bound the result.
 
 ## 5. Fallback: Consumption UsageDetails
 
@@ -247,13 +261,30 @@ Use this canonical UsageDetails transport contract in every consuming FinOps ski
 
 - Use GET on `/subscriptions/<SUB_ID>/providers/Microsoft.Consumption/usageDetails` with
   `metric=ActualCost`, starting at `\$top=1000`; never use the POST Cost Management Query API.
+- **How to send the GET on SRE Agent:** call the ARM MCP `*_get_resource` tool with
+  `resourceid` `/subscriptions/<SUB_ID>/providers/Microsoft.Consumption/usageDetails`,
+  `apiversion` `2023-05-01` and `queryparameters`
+  `{"metric": "ActualCost", "$top": "1000", "startDate": "<YYYY-MM-DD>", "endDate": "<YYYY-MM-DD>"}`.
+  The Azure CLI read tool rejects `az rest` ("HTTP method override headers are not allowed"),
+  and `az consumption usage list` is not a reliable substitute. For each following page, decode
+  `&amp;` in the returned `nextLink`, parse its query string, and pass **every** parameter
+  except `api-version` (for example `$skiptoken`, `skiptokenver`, `sessiontoken`, `id`,
+  `startDate`, `endDate`, `metric`, `$top`) as `queryparameters` on the same `resourceid`.
+  If `*_get_resource` is not available, tell the user to select it under
+  **Plugins → azure-finops → Connectors → Configure**; in a scheduled run report the fallback
+  as failed rather than switching to another transport.
+- **Date window:** set the window only with the `startDate` and `endDate` query parameters
+  (inclusive dates). A `$filter` on `usageStart`/`properties/usageStart` is silently ignored
+  and returns only the current billing period. After retrieval, still keep only rows whose
+  date falls inside the window.
 - Project the response envelope as `{value: value[].{...}, nextLink: nextLink}`. Keep only the
   fields needed by scope enforcement and the analysis, alias `cost` once from
   `properties.costInUSD`, and resolve the analysis `resourceId` from
   `properties.instanceName || properties.resourceId`. Include `subscriptionId` and
-  `resourceGroup` whenever rows may need metadata-based attribution.
-- If any request returns 413, retry that request with `\$top=100`, then `20`. Use verified,
-  half-open `usageStart` date slices only if bounded pages still fail, and de-duplicate the
+  `resourceGroup` whenever rows may need metadata-based attribution, and always keep `id`,
+  `date`, `meterId`, `quantity` and `cost` so that distinct usage rows stay distinct.
+- If any request returns 413, retry that request with `\$top=100`, then `20`. Use smaller
+  `startDate`/`endDate` slices only if bounded pages still fail, and de-duplicate the
   combined rows.
 - If retrieval remains incomplete, retain the available rows only with an explicit partial-cost
   warning on every downstream total.
@@ -266,8 +297,10 @@ returned `nextLink`, then GET it as-is without re-adding initial query parameter
 case-insensitive RG boundary with `filter_usage_details` only after the complete chain is assembled.
 
 Persist every projected response page with the exact URL used for that request:
-`{"request_url": "...", "value": [...], "nextLink": "..."}`. Then use `usage.py` so code,
-not the model, validates chain continuity and combines the pages:
+`{"request_url": "...", "value": [...], "nextLink": "..."}`. With `*_get_resource`, record the
+first page's `request_url` as `<resourceid>?api-version=2023-05-01&<its query parameters>` and
+each later page's `request_url` as the decoded `nextLink` whose parameters you passed. Then use
+`usage.py` so code, not the model, validates chain continuity and combines the pages:
 
 ```python
 from usage import prepare_usage_details
@@ -285,8 +318,10 @@ after all bounded-page and date-slice fallbacks fail; the returned `partial` fla
 `remaining_next_link` must then be disclosed on every downstream total.
 
 The filtering core prefers UsageDetails `instanceName` (the modern full ARM ID), falls back to
-`resourceId`, then to resource-group/subscription metadata. It removes duplicate rows,
-keeps subscription-level shared charges only when the subscription itself is managed,
+`resourceId`, then to resource-group/subscription metadata. It removes duplicate rows
+(rows that are identical in every kept field; UsageDetails `id`/`name` values alone are not
+unique, so two rows sharing an `id` but differing in date, meter, quantity or cost are both
+kept), keeps subscription-level shared charges only when the subscription itself is managed,
 and separates included, excluded, and unattributed rows. Costs and totals are
 `Decimal`; do not convert them to binary floats before reconciliation.
 Rows with missing or invalid cost are separated as `invalid_cost_rows` and make the result

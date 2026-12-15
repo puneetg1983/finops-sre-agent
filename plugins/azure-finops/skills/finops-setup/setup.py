@@ -657,10 +657,18 @@ def _existing_tasks(data):
     return out
 
 
+def _plugin_root():
+    """Plugin folder in the repo/marketplace layout; the skills folder when SRE Agent copied only skills."""
+    for folder in ROOT.parents:
+        if (folder / "plugin.json").is_file():
+            return folder
+    return ROOT.parent
+
+
 def _plugin_revision():
     """Fingerprint installed plugin files so an explicit update can detect stale setup."""
     digest = hashlib.sha256()
-    plugin_root = ROOT.parent.parent
+    plugin_root = _plugin_root()
     for path in sorted(plugin_root.rglob("*")):
         if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
             continue
@@ -674,8 +682,16 @@ def _plugin_revision():
 
 
 def _plugin_version():
-    plugin = json.loads((ROOT.parent.parent / "plugin.json").read_text())
-    version = plugin.get("version")
+    # SRE Agent installs only the skills folders, without plugin.json; PLUGIN_VERSION ships
+    # inside this skill and is kept equal to plugin.json by the tests.
+    manifest = _plugin_root() / "plugin.json"
+    if manifest.is_file():
+        version = json.loads(manifest.read_text(encoding="utf-8-sig")).get("version")
+    else:
+        try:
+            version = (ROOT / "PLUGIN_VERSION").read_text(encoding="utf-8").strip()
+        except OSError:
+            version = None
     if not isinstance(version, str) or not version:
         raise SetupError("plugin version is missing")
     return version

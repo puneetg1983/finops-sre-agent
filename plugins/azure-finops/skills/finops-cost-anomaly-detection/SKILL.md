@@ -13,9 +13,10 @@ periodic cost summary, use `cost-optimization-report` instead.
 ## Required access
 
 - The **ARM MCP connector** from this plugin's `.mcp.json`, with its read-only `*_query_costs`
-  tool selected. Its calls run as the user who signed in to the connector, who needs **Cost
-  Management Reader** on the managed scopes.
-- **Cost Management Reader** for the agent's managed identity, used only by the UsageDetails
+  tool selected. Its calls run as the identity configured on the connector (the agent's managed
+  identity when set up as documented), which needs **Cost Management Reader** on the managed
+  scopes.
+- **Cost Management Reader** for the agent's managed identity, also used by the UsageDetails
   fallback (one-time RBAC grant; see the plugin README).
 - Read-only `az` (`RunAzCliReadCommands`) for change correlation, the GitHub connector, and
   sandbox Python: use `ExecutePythonCode` when available, otherwise `RunInTerminal` with
@@ -160,7 +161,7 @@ anomalies detected in the available history" line, and disclose any missing hist
 | Billing lag (1-2 days) | `assume_last_partial=True` excludes the partial newest day |
 | Microsoft Fabric cost | Not in the Cost Management surface — out of scope; state it explicitly |
 | `query_costs` row cap (5,000, no paging) | Split truncated date ranges with `split_cost_query`; never accept a result with `nextLink` |
-| ARM MCP sign-in expired | Interactive: ask the user to reconnect; scheduled: disclosed UsageDetails fallback |
+| ARM MCP token rejected, or server errors after 2 retries | Token rejected: interactive asks the user to fix the connector, scheduled uses the disclosed UsageDetails fallback. Server errors: disclosed UsageDetails fallback in both |
 | Weak tag coverage | Where tags are missing, correlate on resource/RG identity instead of team/owner |
 | Correlation != causation | Present candidate causes with evidence; do not claim certainty |
 | Cost Management Reader missing | `query_costs` returns an authorization error (or `costInUSD` is null in the fallback) — stop and report the missing grant, don't guess |

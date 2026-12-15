@@ -18,7 +18,7 @@ For cost *spikes* and their root cause, use `finops-cost-anomaly-detection` inst
 
 - **Reader** on the subscription/resource groups for Advisor, Resource Graph, and Azure Monitor
   metrics. Per-resource monthly cost comes from the **ARM MCP connector**'s read-only `*_query_costs` tool;
-  its signed-in user needs **Cost Management Reader** (the agent identity needs it only for the
+  its connector identity (normally the agent's managed identity) needs **Cost Management Reader** (the agent identity needs it only for the
   UsageDetails fallback). Without cost, savings are still estimated from Advisor where available but
   resources with no Advisor number show unknown cost.
 - Read-only `az` (`RunAzCliReadCommands`) and sandbox Python: use `ExecutePythonCode` when

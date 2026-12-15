@@ -44,15 +44,22 @@ case setup does not create the managed-only anomaly task.
 Installing the plugin does not create/authenticate the connector.
 
 1. **Plugins > azure-finops > Connectors > Configure** on `azure-resource-manager`.
-2. Set **OAuth**, scope `api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`.
-3. Sign in with an account that can read costs on the selected dashboard scopes.
+2. Set authentication to **Managed identity** and pick the agent's managed identity.
+3. Replace the default Azure AD token scope (`https://management.azure.com/.default`) with
+   `api://22bfbae3-f4e7-485f-be43-8cee15065084/.default`. Do not use **OAuth**: the ARM MCP
+   server does not support dynamic client registration, so the OAuth sign-in fails.
 4. Select only read tools: `query_costs`, `forecast_costs`, `list_budgets`, `get_budget`,
-   `list_dimensions`, `list_alerts`, and supported optional read-only benefit/container tools.
+   `list_dimensions`, `list_alerts`, `get_resource` (read-only GET, used for the UsageDetails
+   fallback), `get_retail_prices`, and supported optional read-only benefit/container tools.
    Never select write tools such as `create_budget`, `create_deployment` or `execute_resource_action`.
 
-Connector calls use that user's sign-in, including scheduled runs. OBO grants to the agent do not
-grant the connector user access. Missing/expired connector falls back to Consumption UsageDetails
-with a warning. Setup reports the two identities' access separately.
+With managed identity, connector calls run as the agent's identity, including scheduled runs, so
+the read-only cost roles that setup grants to the agent (with your OBO approval) also cover the
+connector. If ARM MCP is missing, its token is rejected, or `query_costs` keeps failing with server
+errors after two retries, the skills fall back to Consumption UsageDetails with a warning.
+
+Uninstalling the plugin does not remove the connector or the agent's memory; delete them yourself
+if you want a clean reinstall.
 
 Cost queries run in bounded parallel batches (four calls total, at most two per subscription),
 limited to 5,000 rows and split on truncation. Dashboard history starts with 21-day overview

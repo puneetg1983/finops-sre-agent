@@ -290,6 +290,26 @@ def test_plugin_metadata_is_standard_and_read_only():
         assert "RunAzCliWriteCommands" not in text
 
 
+def test_skill_version_files_match_plugin_json():
+    version = json.loads((PLUGIN / "plugin.json").read_text())["version"]
+    for skill in ("finops-setup", "finops-report-renderer"):
+        assert (PLUGIN / "skills" / skill / "PLUGIN_VERSION").read_text().strip() == version
+
+
+def test_version_is_found_when_agent_installs_only_the_skills_folders(tmp_path):
+    # SRE Agent copies skills/* into runtime-content/.../live/ without plugin.json.
+    live = tmp_path / "finops-sre-agent_azure-finops" / "live"
+    for skill in ("finops-setup", "finops-report-renderer"):
+        shutil.copytree(PLUGIN / "skills" / skill, live / skill,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    version = json.loads((PLUGIN / "plugin.json").read_text())["version"]
+    for skill, module in (("finops-setup", "setup"), ("finops-report-renderer", "render")):
+        spec = importlib.util.spec_from_file_location(f"copied_{module}", live / skill / f"{module}.py")
+        copied = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(copied)
+        found = copied._plugin_version() if module == "setup" else copied._plugin_build()["version"]
+        assert found == version
+
 def test_every_skill_has_frontmatter_matching_folder():
     skills = sorted(p for p in (PLUGIN / "skills").iterdir() if p.is_dir())
     assert len(skills) == 12
@@ -505,7 +525,7 @@ def test_task_plan_preserves_customer_settings_and_marks_revision_after_report_s
         for task in first["tasks"]
     ]
     assert first["updateRequired"] is False
-    assert first["pluginVersion"] == "1.1.0"
+    assert first["pluginVersion"] == json.loads((PLUGIN / "plugin.json").read_text())["version"]
     before_applied = setup.task_plan(AGENT, existing=existing)
     assert before_applied["alertEmail"] == "finops@contoso.com"
     assert before_applied["githubRepo"] == "contoso/infra"

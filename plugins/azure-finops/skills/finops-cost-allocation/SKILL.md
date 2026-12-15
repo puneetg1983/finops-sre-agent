@@ -15,7 +15,7 @@ use `finops-rightsizing-advisor`.
 
 ## Required access
 
-- The **ARM MCP connector** with its read-only `*_query_costs` tool; its signed-in user needs **Cost
+- The **ARM MCP connector** with its read-only `*_query_costs` tool; its connector identity (normally the agent's managed identity) needs **Cost
   Management Reader** on the managed scopes.
 - **Reader** for Resource Graph tags, and **Cost Management Reader** for the agent identity when the
   UsageDetails fallback is used.

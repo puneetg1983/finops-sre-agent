@@ -19,7 +19,7 @@ and deterministic create/update plans with a human-run script are supported sepa
 ## Required access
 
 - The **ARM MCP connector** with its read-only `*_list_budgets` tool (CostManagement toolset). Calls
-  run as the connector's signed-in user, who needs **Cost Management Reader** (or **Reader**) on
+  run as the connector's identity (the agent's managed identity when set up as documented), which needs **Cost Management Reader** (or **Reader**) on
   each target scope.
 - **Cost Management Reader** (or **Reader**) for the agent's managed identity, used only by the
   `az rest` fallback. No write role is needed or used.
