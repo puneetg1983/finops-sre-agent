@@ -93,7 +93,7 @@ See [research and capability gaps](../../docs/CLOUDABILITY-COVERAGE.md) and
 | FinOps: Dashboard (Live Report, Daily) | `30 14 * * *` | One **FinOps: Dashboard** report |
 
 Setup creates/updates tasks in review mode and builds the dashboard immediately. It stores a
-versioned setup record and a fingerprint of the installed plugin in the dashboard task prompt.
+versioned setup record and a fingerprint of the installed skill files in the dashboard task prompt.
 The update command uses that record to preserve customer settings and detect stale setup; after
 the report saves successfully, it records the applied revision. Older installations are migrated
 only when their scope and settings can be recovered safely; otherwise the user is asked to confirm

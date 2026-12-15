@@ -299,16 +299,25 @@ def test_skill_version_files_match_plugin_json():
 def test_version_is_found_when_agent_installs_only_the_skills_folders(tmp_path):
     # SRE Agent copies skills/* into runtime-content/.../live/ without plugin.json.
     live = tmp_path / "finops-sre-agent_azure-finops" / "live"
-    for skill in ("finops-setup", "finops-report-renderer"):
-        shutil.copytree(PLUGIN / "skills" / skill, live / skill,
-                        ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(PLUGIN / "skills", live, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    (live / ".sync-version").write_text("platform sync marker")
     version = json.loads((PLUGIN / "plugin.json").read_text())["version"]
-    for skill, module in (("finops-setup", "setup"), ("finops-report-renderer", "render")):
-        spec = importlib.util.spec_from_file_location(f"copied_{module}", live / skill / f"{module}.py")
-        copied = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(copied)
-        found = copied._plugin_version() if module == "setup" else copied._plugin_build()["version"]
-        assert found == version
+
+    def load_module(path, name):
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    marketplace_revision = load_module(PLUGIN / "skills" / "finops-setup" / "setup.py",
+                                       "marketplace_setup")._plugin_revision()
+    copied_setup = load_module(live / "finops-setup" / "setup.py", "copied_setup")
+    copied_render = load_module(live / "finops-report-renderer" / "render.py", "copied_render")
+    assert copied_setup._plugin_version() == version
+    assert copied_render._plugin_build()["version"] == version
+    # The live copy (with the platform marker) matches the marketplace copy of the same commit.
+    assert copied_setup._plugin_revision() == marketplace_revision
+    assert copied_render._plugin_build()["revision"] == marketplace_revision
 
 def test_every_skill_has_frontmatter_matching_folder():
     skills = sorted(p for p in (PLUGIN / "skills").iterdir() if p.is_dir())

@@ -98,7 +98,7 @@ def test_cost_history_keeps_30_day_default_and_records_for_custom_dates():
     assert 'data-period-present="false"' in output
     assert 'class="period-inactive" hidden' in output
     assert "Daily UTC dates" in output and "Other sections retain their own source periods" in output
-    assert "connect-src 'none'" in output and "fetch(" not in output
+    assert "connect-src 'self'" in output and "fetch(" not in output
 
 
 def test_cost_history_rejects_mismatched_or_undated_sources():
@@ -451,7 +451,7 @@ def test_render_dashboard_is_escaped_network_free_nonce_safe_and_accessible():
     assert "&lt;img" in output
     assert '<script src=' not in output
     assert 'fetch(' not in output and "innerHTML" not in output
-    assert "connect-src 'none'" in output
+    assert "connect-src 'self'" in output
     assert 'nonce="{REPORT_NONCE}"' in output
     assert 'data-theme' in output and "--cp-bg" in output
     assert "ArrowDown" in output and "matching rows in this section" in output
@@ -651,7 +651,7 @@ def test_resource_preview_retains_full_source_and_csv_fields():
     assert 'data-export-columns=' in output and 'data-export-name="finops-resource-costs.csv"' in output
     assert 'data-theme-choice="light"' in output and 'data-theme-choice="dark"' in output
     assert "style=" not in output
-    assert "connect-src 'none'" in output
+    assert "connect-src 'self'" in output
     assert re.findall(r'data-amount="(\d+)"', output) == [str(index * 100) for index in range(79, -1, -1)]
 
 

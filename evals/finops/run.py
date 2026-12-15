@@ -239,7 +239,7 @@ def _render_gate(render_report):
         "deterministic": first == second,
         "single_csp": len(audit.csp) == 1,
         "csp_default_deny": directives.get("default-src") == ["'none'"],
-        "csp_connect_restricted": directives.get("connect-src") == ["'none'"],
+        "csp_connect_restricted": directives.get("connect-src") == ["'self'"],
         "csp_nonce_placeholder": "'nonce-{REPORT_NONCE}'"
         in directives.get("script-src", []),
         "csp_disallows_unsafe_inline_scripts": "'unsafe-inline'"

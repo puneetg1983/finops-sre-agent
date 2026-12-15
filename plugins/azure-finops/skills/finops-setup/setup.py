@@ -666,13 +666,18 @@ def _plugin_root():
 
 
 def _plugin_revision():
-    """Fingerprint installed plugin files so an explicit update can detect stale setup."""
+    """Fingerprint installed skill files so an explicit update can detect stale setup."""
+    # Hash only the skills folder (the part SRE Agent copies into live/) and skip hidden
+    # files such as the platform's .sync-version marker, so the marketplace copy and the
+    # live copy of the same commit give the same revision. render.py uses the same rules.
     digest = hashlib.sha256()
-    plugin_root = _plugin_root()
-    for path in sorted(plugin_root.rglob("*")):
-        if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+    skills_root = ROOT.parent
+    for path in sorted(skills_root.rglob("*")):
+        relative_path = path.relative_to(skills_root)
+        if (not path.is_file() or "__pycache__" in relative_path.parts or path.suffix == ".pyc"
+                or any(part.startswith(".") for part in relative_path.parts)):
             continue
-        relative = path.relative_to(plugin_root).as_posix().encode()
+        relative = relative_path.as_posix().encode()
         digest.update(len(relative).to_bytes(4, "big"))
         digest.update(relative)
         content = path.read_bytes()

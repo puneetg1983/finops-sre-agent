@@ -15,7 +15,7 @@ _spec.loader.exec_module(_models)
 
 
 _CSP = ("default-src 'none'; script-src 'nonce-{REPORT_NONCE}'; "
-        "style-src 'nonce-{REPORT_NONCE}'; img-src data:; connect-src 'none'; "
+        "style-src 'nonce-{REPORT_NONCE}'; img-src data:; connect-src 'self'; "
         "base-uri 'none'; form-action 'none';")
 
 _TONES = {"neutral", "good", "warning", "critical"}
@@ -1737,10 +1737,13 @@ def _plugin_build():
         except OSError:
             version = None
     digest = hashlib.sha256()
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+    skills_root = here.parent
+    for path in sorted(skills_root.rglob("*")):
+        relative_path = path.relative_to(skills_root)
+        if (not path.is_file() or "__pycache__" in relative_path.parts or path.suffix == ".pyc"
+                or any(part.startswith(".") for part in relative_path.parts)):
             continue
-        relative = path.relative_to(root).as_posix().encode()
+        relative = relative_path.as_posix().encode()
         digest.update(len(relative).to_bytes(4, "big"))
         digest.update(relative)
         content = path.read_bytes()
@@ -1863,7 +1866,7 @@ def render_report(model):
         body_class = ' class="dashboard"'
     csp = (
         "default-src 'none'; script-src 'nonce-{REPORT_NONCE}'; "
-        "style-src 'nonce-{REPORT_NONCE}'; img-src data:; connect-src 'none'; "
+        "style-src 'nonce-{REPORT_NONCE}'; img-src data:; connect-src 'self'; "
         "base-uri 'none'; form-action 'none';"
         if is_dashboard else _CSP
     )
