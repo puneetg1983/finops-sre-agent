@@ -81,9 +81,9 @@ Missing optional data is not zero cost or a healthy score.
 
 The core six analyzers are reused; optional benefit, AKS allocation, business volume, carbon/energy,
 scenario, billing-export and policy sources populate additional sections only when available.
-This is not feature parity with Cloudability or a multi-cloud ingestion product.
-See [research and capability gaps](../../docs/CLOUDABILITY-COVERAGE.md) and
-[normalized data contracts](skills/finops-report-renderer/DASHBOARD.md).
+This is Azure-only reporting, not a multi-cloud ingestion product.
+See the [normalized data contracts](skills/finops-report-renderer/DASHBOARD.md) for what each
+section needs and what it deliberately does not cover.
 
 ## Scheduled tasks (UTC)
 

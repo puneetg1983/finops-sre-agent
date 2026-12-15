@@ -309,8 +309,7 @@ partial/unavailable source rather than zero. Raw provider normalization belongs 
 capability boundaries. A partially collected dataset or partial underlying adapter remains
 partial even if the envelope mistakenly says ready.
 
-This is Azure reporting coverage, not Cloudability feature parity. There is no AWS/GCP/OCI/SaaS
+This is Azure reporting coverage only. There is no AWS/GCP/OCI/SaaS
 ingestion, historical business-mapping rule engine, shared-cost redistribution engine, custom
 commercial billing engine, external benchmark feed, drag/drop widget builder, or automated
 optimization executor. Existing approved billing/allocation outputs can be reported, not invented.
-See [the research and capability matrix](../../../../docs/CLOUDABILITY-COVERAGE.md).

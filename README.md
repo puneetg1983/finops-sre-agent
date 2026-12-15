@@ -35,7 +35,8 @@ Missing access leaves setup pending, never silently narrowing the selection.
 
 Optional inputs (such as namespace allocation, business volumes, carbon data and billing exports)
 show explicit setup, access or data gaps until connected, never made-up metrics.
-See the [Cloudability reporting research and coverage matrix](docs/CLOUDABILITY-COVERAGE.md).
+See the [dashboard data contracts](plugins/azure-finops/skills/finops-report-renderer/DASHBOARD.md)
+for what each section needs and what it deliberately does not cover.
 After installing a plugin update, type **"Update the FinOps setup"** in chat to refresh the
 scheduled task prompts and rebuild the existing dashboard. The update preserves the saved scope,
 subscriptions, alert settings, task selection and schedules. Obsolete schedules are retired only

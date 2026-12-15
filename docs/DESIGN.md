@@ -18,7 +18,7 @@ commitments, containers, AI, unit economics, sustainability, planning, governanc
 cost/reliability, prioritized actions and source/scope coverage.
 
 The report is a scheduled static snapshot with local accessible tabs, row search, inline SVG
-charts, print/PDF and a shared light/dark theme. It does not imitate Cloudability's interface.
+charts, print/PDF and a shared light/dark theme. It follows its own design, not any vendor's interface.
 It has no external dashboard dependencies or view-time Azure calls; SaveReport uses `allowedTools: []`.
 Every section discloses source, timestamp, period and status. Missing inputs remain visible as
 unavailable, not healthy zeros. Different source periods (for example native monthly budgets) are
@@ -85,7 +85,7 @@ Optional telemetry, benefit, container, carbon, business-volume and billing-expo
 own existing access/configuration. Scheduled runs do not grant roles, deploy collectors or buy
 commitments. Azure writes, budget edits and remediation are not dashboard operations.
 
-Cloudability informs reporting breadth, not a parity claim: non-Azure ingestion, proprietary
-benchmarks, historical mapping rules, automated cost sharing, custom commercial billing, editable
-widget canvases and automated optimization are not implemented. See the cited
-[research and coverage matrix](CLOUDABILITY-COVERAGE.md).
+The dashboard covers the common FinOps reporting areas for Azure only. Non-Azure ingestion,
+proprietary benchmarks, historical mapping rules, automated cost sharing, custom commercial billing,
+editable widget canvases and automated optimization are not implemented. See the
+[dashboard data contracts](../plugins/azure-finops/skills/finops-report-renderer/DASHBOARD.md).
