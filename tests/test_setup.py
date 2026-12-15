@@ -281,11 +281,14 @@ def test_cli_end_to_end(tmp_path):
 def test_plugin_metadata_is_standard_and_read_only():
     plugin = json.loads((PLUGIN / "plugin.json").read_text())
     marketplace = json.loads((ROOT / ".github" / "plugin" / "marketplace.json").read_text())
+    entry = next(p for p in marketplace["plugins"] if p["name"] == plugin["name"])
     assert plugin["skills"] == ["skills/"]
-    assert set(plugin) <= {"name", "version", "description", "license", "skills"}
-    assert marketplace["plugins"][0]["source"] == "./plugins/azure-finops"
-    assert marketplace["plugins"][0]["name"] == plugin["name"]
-    for text in (plugin["description"], marketplace["plugins"][0]["description"]):
+    assert set(plugin) <= {"name", "version", "description", "license", "skills", "mcpServers"}
+    assert plugin["mcpServers"] == ".mcp.json"
+    servers = json.loads((PLUGIN / ".mcp.json").read_text())["mcpServers"]
+    assert servers["azure-resource-manager"]["type"] == "http"
+    assert entry["source"] == "./plugins/azure-finops"
+    for text in (plugin["description"], entry["description"]):
         assert "read-only" in text.lower()
         assert "RunAzCliWriteCommands" not in text
 

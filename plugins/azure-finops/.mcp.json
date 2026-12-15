@@ -1,6 +1,7 @@
 {
   "mcpServers": {
     "azure-resource-manager": {
+      "type": "http",
       "url": "https://mcp.management.azure.com",
       "headers": {
         "x-mcp-toolset": "CostManagement"
