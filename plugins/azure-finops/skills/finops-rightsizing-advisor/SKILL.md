@@ -90,8 +90,10 @@ the combined result as `advisor` to `recommend_rightsizing`. What the query and 
 - Show **one** reservation or savings plan recommendation per purchase: only the 3-year term with
   a 30-day lookback. Advisor publishes several term and lookback variants of the same purchase;
   listing all of them would repeat the same saving.
-- Use Advisor's savings amount; if it has none, use the retail-price estimate Advisor provides.
-  Never use `estimatedAccumulatedSavings` (that is savings already missed, not future savings).
+- Use Advisor's savings amount. If Resource Graph does not carry it, use the **contracted**
+  (negotiated-price) daily saving, which matches the Advisor API; only if that is also missing,
+  use the retail-price estimate. Never use `estimatedAccumulatedSavings` (that is savings already
+  missed, not future savings).
 - Never convert currencies. A non-USD quote keeps `savingsUsd = None` and is shown in the
   evidence text in its own currency.
 - Leave out Advisor's unattached-disk recommendation. Unattached disks are still found by the

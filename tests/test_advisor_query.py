@@ -45,6 +45,9 @@ def test_queries_are_single_line_scoped_and_cli_safe():
     assert q["recommendations"].count(f"subscriptionId =~ '{SUB}'") == 2
     assert aq.UNATTACHED_DISK_TYPE_ID in q["unattached_disks"]
     assert "resourceGroup =~" not in aq.build_advisor_queries(SCOPE)["recommendations"]
+    # Contracted (negotiated) savings must win over retail list price.
+    rec = q["recommendations"]
+    assert rec.index("useContracted = not(hasExt)") < rec.index("useRetail = not(hasExt) and not(useContracted)")
 
 
 @pytest.mark.parametrize("bad", ["", "/subscriptions/not-a-guid",

@@ -7,6 +7,11 @@ reservation and savings plan recommendations are limited to the 3-year term with
 a 30-day lookback so several term/lookback variants of one purchase are not listed;
 savings fall back to retail pricing when Advisor gives no amount.
 
+One deliberate change from the source: Resource Graph often omits Advisor's own
+`extendedProperties.savingsAmount` and the source then uses the retail (list) price,
+which overstates savings on discounted subscriptions. Here the contracted (negotiated)
+daily saving is used before retail; it matches the Advisor API amount.
+
 Pure and dependency-free. The agent runs the returned query text with read-only
 `az graph query` and passes the rows back to `normalize_advisor_rows`, whose output
 is the `advisor` input of `rightsize.recommend_rightsizing`.
@@ -102,8 +107,16 @@ def build_advisor_queries(scope):
         f"| where typeId != '{UNATTACHED_DISK_TYPE_ID}'",
         _commitment_filter(),
         "| extend extMonthly = toreal(ext.savingsAmount), extAnnual = toreal(ext.annualSavingsAmount), "
+        "cBill = toreal(properties.savings.contracted.dailyPotentialSavingsInBillingCurrency), "
+        "cProv = toreal(properties.savings.contracted.dailyPotentialSavings), "
         "retailDaily = toreal(properties.savings.retail.dailyPotentialSavings)",
-        "| extend useRetail = isnull(extMonthly) and isnull(extAnnual) and isnotnull(retailDaily)",
+        "| extend hasExt = isnotnull(extMonthly) or isnotnull(extAnnual), "
+        "contractedDaily = iff(isnotnull(cBill), cBill, cProv), "
+        "contractedCurrency = iff(isnotnull(cBill), tostring(properties.savings.billingCurrency), "
+        "tostring(properties.savings.providerCurrency))",
+        "| extend useContracted = not(hasExt) and isnotnull(contractedDaily)",
+        "| extend useRetail = not(hasExt) and not(useContracted) and isnotnull(retailDaily)",
+        "| extend daily = iff(useContracted, contractedDaily, retailDaily)",
         "| project id = tolower(id), subscriptionId = tolower(subscriptionId), "
         "resourceGroup = tolower(resourceGroup), typeId, impact = tolower(tostring(properties.impact)), "
         "resourceId = tostring(properties.resourceMetadata.resourceId), "
@@ -111,12 +124,12 @@ def build_advisor_queries(scope):
         "recommendationMessage = tostring(properties.shortDescription.solution), "
         "targetSku = tostring(ext.targetSku), term = tostring(ext.term), "
         "lookbackPeriod = tostring(ext.lookbackPeriod), maxCpuP95 = todouble(ext.MaxCpuP95), "
-        "savingsSource = case(useRetail, 'savings.retail', isnull(extMonthly) and isnull(extAnnual), "
-        "'none', 'extendedProperties'), "
-        "savingsAmount = iff(useRetail, retailDaily * 365.0 / 12.0, extMonthly), "
-        "annualSavingsAmount = iff(useRetail, retailDaily * 365.0, extAnnual), "
-        "savingsCurrency = iff(useRetail, tostring(properties.savings.providerCurrency), "
-        "tostring(ext.savingsCurrency))",
+        "savingsSource = case(useContracted, 'savings.contracted', useRetail, 'savings.retail', "
+        "hasExt, 'extendedProperties', 'none'), "
+        "savingsAmount = iff(useContracted or useRetail, daily * 365.0 / 12.0, extMonthly), "
+        "annualSavingsAmount = iff(useContracted or useRetail, daily * 365.0, extAnnual), "
+        "savingsCurrency = case(useContracted, contractedCurrency, useRetail, "
+        "tostring(properties.savings.providerCurrency), tostring(ext.savingsCurrency))",
         "| join kind=leftouter (advisorresources "
         "| where type =~ 'microsoft.advisor/configurations' "
         "| where isempty(properties.serviceGroupId) "
