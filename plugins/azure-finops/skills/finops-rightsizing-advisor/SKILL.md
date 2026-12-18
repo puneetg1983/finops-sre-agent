@@ -99,8 +99,9 @@ the combined result as `advisor` to `recommend_rightsizing`. What the query and 
 - Leave out Advisor's unattached-disk recommendation. Unattached disks are still found by the
   Step 2 inventory. Summarize the second query with
   `unattached_disk_summary(disk_rows, effective_scopes)` and, when the count is above 0, add one
-  line to the chat answer: "Review disks that are not attached to a VM: **N** found.
-  [Take action in Advisor](<advisorUrl>)". Never list the disks from this summary.
+  line to the chat answer: "Review disks that are not attached to a VM: **N** found.", followed
+  by a markdown link with the text "Take action in Advisor" whose target is the summary's
+  `advisorUrl`. Never list the disks from this summary.
 
 Rows come back only for resources the agent identity can read. Advisor needs
 `Microsoft.Advisor/recommendations/read` and `Microsoft.Advisor/configurations/read`, which

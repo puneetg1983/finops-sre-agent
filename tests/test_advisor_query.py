@@ -18,7 +18,7 @@ def _load(name):
 aq = _load("advisor_query")
 rightsize = _load("rightsize")
 
-SUB = "6b6db65f-680e-4650-b97d-e82ed6a0f583"
+SUB = "00000000-0000-0000-0000-000000000001"
 SCOPE = f"/subscriptions/{SUB}"
 RG_SCOPE = f"/subscriptions/{SUB}/resourceGroups/rg-app"
 VM = f"/subscriptions/{SUB}/resourcegroups/rg-app/providers/microsoft.compute/virtualmachines/vm1"
